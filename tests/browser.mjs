@@ -15,10 +15,21 @@ try{
  const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'})}
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
  page.on('response',r=>{if(r.status()>=400)errors.push(r.url()+' '+r.status())})
- page.on('request',req=>{if(!req.url().startsWith(base)&&!req.url().startsWith('blob:'))errors.push('unexpected external request '+req.url())})
+ // Stub the off-site map on the network boundary. No requests reach Google.
+ const embeds=[]
+ let expectedMap=''
+ await page.route('https://www.google.com/maps?**',async route=>{
+   const req=route.request()
+   embeds.push(req.url())
+   if(req.headers().referer)errors.push('map request included a referrer')
+   await route.fulfill({status:200,contentType:'text/html',body:'<html lang="en"><title>Map test</title></html>'})
+ })
+ page.on('request',req=>{if(!req.url().startsWith(base)&&!req.url().startsWith('blob:')&&req.url()!==expectedMap)errors.push('unexpected external request '+req.url())})
  await page.addInitScript(()=>{
    window.gpsCalls=0
-   navigator.geolocation.watchPosition=()=>{window.gpsCalls++;return 1}
+   window.clears=0
+   navigator.geolocation.watchPosition=cb=>{window.onFix=cb;return ++window.gpsCalls}
+   navigator.geolocation.clearWatch=()=>{window.clears++}
  })
  const wait=ms=>page.waitForTimeout(ms)
  const text=sel=>page.locator(sel).innerText()
@@ -37,15 +48,25 @@ try{
  assert.equal(await page.evaluate(()=>gpsCalls),0)
  await shot('start')
  await click('#sound')
+ const contours=page.locator('.gm-layers #lines')
+ const hasContours=await contours.isVisible()
+ if(hasContours){
+   assert.equal(await contours.innerText(),'等高線')
+   await contours.click()
+   assert.equal(await contours.getAttribute('aria-pressed'),'true')
+   await shot('contours')
+ }
  if(site.aerial?.tiles?.length){
    await click('button[data-layer="aerial"]')
    await page.waitForSelector('#map[data-layer="aerial"]')
    if(site.aerial.period)assert.ok((await text('#attribution')).includes(site.aerial.period))
    await wait(320)
    await shot('aerial')
+   if(hasContours)assert.equal(await contours.getAttribute('aria-pressed'),'true')
    await click('button[data-layer="illustration"]')
    await page.waitForSelector('#map[data-layer="illustration"]')
  }
+ if(hasContours)await contours.click()
  await click('#browse')
  assert.equal(await page.locator('#catalog .catalog-q').count(),site.points.flatMap(p=>p.cards).length)
  const query=site.points.at(-1).cards[0]
@@ -112,6 +133,7 @@ try{
  if(site.en){
    await open('?lang=en&stop=1')
    await click('#sound')
+   if(hasContours)assert.equal(await contours.innerText(),'Contours')
    assert.equal(await text('#place'),site.points[0].en.name)
    for(const c of site.points[0].cards){
      await ask(c.en.q)
@@ -126,10 +148,58 @@ try{
    await page.setViewportSize({width,height})
    await open('?lang=ja')
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   if(hasContours)assert.ok(await page.evaluate(()=>{
+     const rect=sel=>document.querySelector(sel).getBoundingClientRect()
+     const row=rect('.gm-layers')
+     return row.left>=rect('.gm-compass').right&&row.right<=rect('.gm-zoom').left
+   }),'map controls at '+width)
    await shot('layout-'+width)
  }
+ assert.deepEqual(embeds,[])
+ if(site.accessMap){
+   const point=id=>site.points.find(p=>p.id===id)
+   const target=id=>point(id).at.slice().reverse().join(',')
+   const place=target(site.accessMap.center)
+   await page.setViewportSize({width:390,height:844})
+   for(const lang of site.en?['ja','en']:['ja']){
+     await open('?lang='+lang)
+     await click('#locate')
+     assert.equal(await page.evaluate(()=>gpsCalls),1)
+     const sendLocation=()=>page.evaluate(()=>onFix({coords:{longitude:SITE.bounds[0]+1,latitude:SITE.bounds[1]+1,accuracy:25},timestamp:Date.now()}))
+     expectedMap='https://www.google.com/maps?q='+place+'&hl='+lang+'&z=16&output=embed'
+     const before=embeds.length
+     await sendLocation()
+     await page.waitForSelector('#away[open]')
+     await page.waitForFunction(()=>document.getElementById('away-map').hasAttribute('src'))
+     await page.frameLocator('#away-map').locator('title').waitFor({state:'attached'})
+     assert.equal(await page.evaluate(()=>clears),1)
+     assert.equal(await page.isVisible('#gps'),false)
+     assert.deepEqual(embeds.slice(before),[expectedMap])
+     const href=await page.locator('#away-link a').getAttribute('href')
+     assert.equal(new URL(href).searchParams.get('query'),place)
+     const links=await page.locator('#away-entrances a').evaluateAll(nodes=>nodes.map(a=>a.href))
+     assert.deepEqual(links,(site.accessMap.entrances||[]).map(id=>
+       'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(target(id))+'&travelmode=walking'))
+     await shot('access-'+lang)
+     await click('#away button')
+     await page.waitForFunction(()=>!document.getElementById('away-map').hasAttribute('src'))
+     await sendLocation()
+     assert.equal(await page.isVisible('#away'),false)
+     if(lang==='ja'){
+       await page.context().setOffline(true)
+       await click('#locate')
+       await sendLocation()
+       await page.waitForSelector('#away-offline')
+       assert.equal(await page.isVisible('#away-map'),false)
+       assert.equal(await page.locator('#away-map').getAttribute('src'),null)
+       await click('#away button')
+       await page.context().setOffline(false)
+     }
+     expectedMap=''
+   }
+ }
  assert.deepEqual(errors,[])
- console.log('Browser OK:',site.id,site.routes.length,'routes attempted, no external requests or GPS prompt')
+ console.log('Browser OK:',site.id,site.routes.length,'routes, no unexpected requests or GPS prompts,',embeds.length,'mocked off-site maps')
 }finally{
  await browser.close()
  server.close()

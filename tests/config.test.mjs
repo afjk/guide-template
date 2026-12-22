@@ -171,6 +171,7 @@ test('full Matsumoto Castle covers the official highlights on three different wa
   assert.equal(gates.aerial.type,'local')
   assert.equal(gates.aerial.period,'2024年度')
   assert.deepEqual(gates.routes.map(r=>r.id),['moats','garden','short'])
+  assert.deepEqual(gates.accessMap,{center:'tenshu',entrances:['park','taiko']})
   assert.equal(gates.routes[1].access,'有料区間あり')
   assert.ok(gates.routes[0].stops.filter(s=>['ninomaru','okane'].includes(s.point)).every(s=>s.radius===null))
   assert.equal(gates.map.landmarks.length,6)
@@ -197,6 +198,10 @@ test('imagery, point photos, sections and landmark footprints are validated',()=
   for(const [change,pattern] of [
     [s=>s.aerial.file='../x.jpg',/aerial.file/],
     [s=>s.aerial.source='absent',/aerial.source/],
+    [s=>s.accessMap.center='does-not-exist',/accessMap.center/],
+    [s=>s.accessMap.entrances=['park','park'],/accessMap.entrances/],
+    [s=>s.accessMap.entrances=['absent'],/accessMap.entrances/],
+    [s=>s.accessMap.origin='private',/unexpected field/],
     [s=>s.aerial={type:'none'},/aerial.reason/],
     [s=>s.aerial={type:'gsi',zoom:35},/aerial.zoom/],
     [s=>s.sections[1].points.push('kuro'),/repeated point/],

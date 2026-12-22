@@ -1,6 +1,6 @@
 // Adapted from afjk/gyoen-guide arrival.js, field.js and site-view.js.
 // Both GPS and the route demo use the same coordinate transform and decision rules.
-window.makeField = function ({map, busy, arrive, state, prime}) {
+window.makeField = function ({map, busy, arrive, state, prime, away}) {
   const {points, routes, grid} = window.SITE
   const en = window.guideLang === 'en'
   const text = (ja, english) => en ? english : ja
@@ -9,6 +9,31 @@ window.makeField = function ({map, busy, arrive, state, prime}) {
   const demo = query.get('gps') === 'sim'
   const maxAge = 12000, maxError = 15, dwell = 5000
   const anchors = points.map(p => geo.toLocal(p.at))
+  const border = window.SITE.map?.border?.map(geo.toLocal)
+  const paths = border ? routes.map(r => r.path.map(geo.toLocal)) : []
+  const margin = 6 // Metres of tolerance for the surveyed boundary and walking paths.
+  function segmentDistance(x,y,[a,b],[c,d]) {
+    const dx=c-a, dy=d-b
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy || 1)))
+    return Math.hypot(x-a-t*dx,y-b-t*dy)
+  }
+  // Measure once per fix. A walking approach may extend beyond the drawn border.
+  // When no border is supplied, the map rectangle defines the coverage.
+  function distanceOutside(x,y) {
+    const edge = Math.hypot(Math.max(0,-x,x-grid.width), Math.max(0,-y,y-grid.height))
+    if (!border?.length) return edge
+    let inside = false, distance = Infinity
+    for (let i=0,j=border.length-1;i<border.length;j=i++) {
+      const [a,b]=border[j], [c,d]=border[i]
+      if ((b>y)!==(d>y) && x<a+(c-a)*(y-b)/(d-b)) inside=!inside
+      distance=Math.min(distance,segmentDistance(x,y,border[j],border[i]))
+    }
+    if (inside || !distance) return edge
+    let pathDistance=Infinity
+    for (const path of paths) for (let i=1;i<path.length;i++)
+      pathDistance=Math.min(pathDistance,segmentDistance(x,y,path[i-1],path[i]))
+    return !edge && pathDistance<=margin ? 0 : Math.min(distance,pathDistance)
+  }
   const byId = new Map(points.map((p, i) => [p.id, i]))
   const visited = new Set()
   let route = null, mode = '', paused = false, fix, shown, waitingToCenter
@@ -26,14 +51,15 @@ window.makeField = function ({map, busy, arrive, state, prime}) {
     }
     candidate = null
   }
+  const fresh = now => fix && now >= fix.time && now-fix.time <= maxAge
+  const offSite = () => fix.outside > fix.accuracy + margin
   function invalid(now) {
-    if (!fix || !Number.isFinite(fix.time) || now < fix.time || now - fix.time > maxAge) {
+    if (!fresh(now)) {
       return problem || text('位置情報の更新待ち', 'Waiting for GPS')
     }
-    const {x, north, accuracy} = fix
-    if (!(x >= 0 && north >= 0 && x <= grid.width && north <= grid.height))
-      return text('対象エリアの外です', 'Outside the guide area')
-    if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > maxError)
+    const {outside, accuracy} = fix
+    if (offSite()) return text('対象エリアの外です', 'Outside the guide area')
+    if (outside || accuracy > maxError)
       return text('測位精度が足りません', 'Waiting for better GPS accuracy')
     return ''
   }
@@ -158,8 +184,15 @@ window.makeField = function ({map, busy, arrive, state, prime}) {
     }
   }
   function receive(at, accuracy, time) {
+    if (!at.every(Number.isFinite) || Math.abs(at[0])>180 || Math.abs(at[1])>90 ||
+        !Number.isFinite(accuracy) || accuracy < 0 ||
+        !Number.isFinite(time) || time > Date.now()) {
+      fix = null
+      problem = text('現在地を再取得中','Retrying GPS')
+      return
+    }
     const [x,north] = geo.toLocal(at)
-    fix = {x,north,accuracy,time}
+    fix = {x,north,accuracy,time,outside:mode==='live' ? distanceOutside(x,north) : 0}
     problem = ''
   }
   function tick() {
@@ -168,6 +201,12 @@ window.makeField = function ({map, busy, arrive, state, prime}) {
     if (mode === 'sim') advance(now)
     const error = invalid(now)
     if (error) {
+      // A large uncertainty still rules out a remote site if the entire
+      // accuracy circle misses it. Discard the fix before opening any map.
+      if (mode==='live' && away && fresh(now) && offSite()) {
+        stop()
+        return away()
+      }
       show(null)
       candidate = null
       return report(error)
@@ -245,7 +284,7 @@ window.makeField = function ({map, busy, arrive, state, prime}) {
       const key = navigator.geolocation.watchPosition(position => {
         if (id !== generation || document.hidden) return
         if (fix && fix.time <= Date.now() && position.timestamp < fix.time) return
-        const {longitude,latitude,accuracy} = position.coords
+        const {longitude,latitude,accuracy} = position.coords || {}
         receive([longitude,latitude], accuracy, position.timestamp)
         tick()
       }, error => {

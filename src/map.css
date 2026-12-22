@@ -26,8 +26,8 @@
 .gm-compass button{width:46px;height:46px;border-radius:50%}
 .gm-compass svg{width:40px;height:40px}
 .gm-zoom{top:12px;right:12px;display:flex;flex-direction:column;padding:2px;gap:1px}
-.gm-zoom button:nth-child(3){position:relative}
-.gm-zoom button:nth-child(3)::before{content:"";position:absolute;top:-1px;width:70%;border-top:1px solid #234c4020}
+.gm-zoom button:nth-child(2){position:relative}
+.gm-zoom button:nth-child(2)::before{content:"";position:absolute;top:-1px;width:70%;border-top:1px solid #234c4020}
 .gm-seasons{bottom:12px;left:12px;display:flex;gap:2px;padding:3px;border-radius:24px}
 .gm-seasons button{width:auto;height:34px;display:flex;gap:6px;padding:0 13px;border-radius:20px}
 .gm-seasons svg{width:17px;height:17px}
@@ -80,15 +80,14 @@
   .gm-compass button{width:38px;height:38px}
   .gm-compass svg{width:33px;height:33px}
 }
-@container (max-height:220px){
-  .gm-zoom{flex-direction:row}
-  .gm-zoom button:nth-child(3)::before{display:none}
-}
 .gm-layers {
   top:12px;left:50%;transform:translateX(-50%);display:flex;padding:3px;gap:2px;white-space:nowrap;
 }
 .gm-layers button{width:auto;display:flex;padding:0 13px;gap:6px;border-radius:10px}
 .gm-layers svg{width:17px;height:17px}
+.gm-layers #lines:not(:first-child){position:relative;margin-left:5px}
+.gm-layers #lines:not(:first-child)::before{content:"";position:absolute;left:-4px;top:20%;height:60%;border-left:1px solid #234c4033}
+.gm-layers #lines[aria-pressed=true]{color:#632910;background:#f8e4c3;box-shadow:inset 0 0 0 1px #bc875f}
 .gm-layers[aria-busy=true] [data-layer=aerial]{background:#eff4e8}
 .gm-photo-note{
   position:absolute;top:65px;left:50%;transform:translateX(-50%);max-width:68%;
@@ -102,18 +101,30 @@
   .gm-layers svg{width:16px;height:16px}
   .gm-photo-note{top:54px}
 }
-@container (max-width:350px) {
+@container (max-width:410px) {
   .gm-layers button{padding:0 8px}
+  .gm-layers:lang(en) svg{display:none}
+}
+@container (max-width:365px) {
+  .gm-layers button{padding:0 7px}
+  .gm-layers:lang(en) button{padding:0 5px;font-size:12px}
   .gm-layers svg{display:none}
 }
 @container (max-height:220px) {
-  .gm-zoom{display:grid;grid-template-columns:repeat(2,1fr)}
   .gm-zoom button{width:31px;height:31px}
   .gm-compass button{width:33px;height:33px}
   .gm-compass svg{width:29px;height:29px}
-  .gm-layers{top:6px;left:calc(50% - 12px)}
-  .gm-layers button{height:29px;padding:0 8px;font-size:12px}
+  .gm-layers{top:6px}
+  .gm-layers button{height:29px;font-size:12px}
   .gm-layers svg{display:none}
+}
+@container (max-width:300px) {
+  .gm-layers button,.gm-layers:lang(en) button{padding:0 4px;font-size:11px}
+  .gm-compass button{width:33px;height:33px}
+  .gm-compass svg{width:29px;height:29px}
+}
+@container (max-height:155px) {
+  .gm-scale{display:none}
 }
 .gm-pin-tools{left:16px;top:68px;border-radius:50%}
 .gm-pin-tools button{border-radius:50%}

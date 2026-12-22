@@ -68,6 +68,19 @@
     </form>
   </aside>
 </main>
+<dialog id="away" aria-labelledby="away-title" aria-describedby="away-message">
+  <form method="dialog" class="row"><h2 id="away-title"></h2><button autofocus data-en="Close">閉じる</button></form>
+  <p id="away-message" data-en="You're outside the guide area. Location tracking has stopped. Start the on-site guide again when you arrive.">案内エリアの外にいるため、測位を終了しました。到着したら「現地ガイド」をもう一度押してください。</p>
+  <iframe id="away-map" hidden referrerpolicy="no-referrer" allow="geolocation 'none'; microphone 'none'; camera 'none'"></iframe>
+  <p id="away-offline" hidden data-en="Connect to the internet to open Google Maps.">Google マップを開くにはインターネット接続が必要です。</p>
+  <div id="away-link"></div>
+  <section id="away-walk" hidden>
+    <h3 data-en="Walking directions to an entrance">入口までの徒歩経路</h3>
+    <div id="away-entrances"></div>
+    <small id="away-notice" hidden></small>
+  </section>
+  <small data-en="This guide does not send your location to Google Maps.">ガイドで取得した現在地は Google マップに送信しません。</small>
+</dialog>
 <dialog id="route-picker">
   <form method="dialog" class="row"><h2 data-en="Walking routes">散策ルート</h2><button data-en="Close">閉じる</button></form>
   <div id="visit-note" hidden></div>
@@ -89,6 +102,7 @@
   <p data-en="Drag the map to rotate or tilt. Pinch to zoom. Select a number and ask a question. Tap Chat to keep talking.">地図をドラッグして回転・傾斜、ピンチで拡大。番号を選んで質問できます。続けて話すときは会話モードを選びます。</p>
   <p data-en="An independent guide. Routes and positions are approximate. Check access signs and current closures. Trees, seasons and buildings are illustrative.">非公式ガイドです。経路と見学位置は目安です。現地の案内・通行規制に従ってください。樹木、季節、建物はイメージです。</p>
   <p data-en="Speech, questions and location stay in your browser. Model files load from this site. Only the on-site guide requests GPS.">音声・質問・現在地は端末内で処理します。モデルはこのサイトから取得します。位置情報は現地ガイド開始時にのみ使用します。</p>
+  <p data-en="If you're outside the guide area, tracking stops and Google Maps opens here with the destination only.">現地ガイドの範囲外では測位を終了し、目的地の周辺を Google マップで表示します。現在地は渡しません。</p>
   <div id="credits"></div>
 </dialog>
 <script src="site.js"></script>

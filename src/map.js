@@ -65,12 +65,6 @@ window.makeMap = function makeMap(element, onSelect) {
   pinToggle.setAttribute('aria-pressed','true')
   const tools=control('zoom')
   button(tools,en?'Fit map':'全体を表示',icon('M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5'),()=>move(initial()))
-  const contours=button(tools,en?'Contours':'等高線',icon('M3 17Q4 4 15 4T21 13Q17 21 9 20T3 17 M8 14Q10 7 15 9T14 15Q8 18 8 14'),()=>{
-    showLines=!showLines
-    contours.setAttribute('aria-pressed',showLines)
-    repaint()
-  })
-  contours.setAttribute('aria-pressed','false')
   button(tools,en?'Zoom in':'拡大',icon('M4 12h16M12 4v16'),()=>zoom(1.4))
   button(tools,en?'Zoom out':'縮小',icon('M4 12h16'),()=>zoom(1/1.4))
   // Wait for a user request to fetch the same-origin photo tiles. The JPEG
@@ -81,7 +75,7 @@ window.makeMap = function makeMap(element, onSelect) {
   layers.hidden=!hasPhoto
   layers.setAttribute('role','group')
   layers.setAttribute('aria-label',en?'Map style':'地図の種類')
-  const layerButtons=['illustration','aerial'].map((key,i)=>{
+  const layerButtons=(hasPhoto?['illustration','aerial']:[]).map((key,i)=>{
     const text=(en?['Map','Aerial photo']:['絵地図','航空写真'])[i]
     const symbol=i?'M3 5h18v14H3z M3 17l6-7 5 6 3-3 4 4 M16 9h.1':'M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3z M8 2v17 M16 5v17'
     const b=button(layers,text,icon(symbol)+text,()=>setLayer(key))
@@ -92,6 +86,16 @@ window.makeMap = function makeMap(element, onSelect) {
     b.disabled=true
     return b
   })
+  // Contours are a separate toggle and work with either basemap.
+  const lineLabel=en?'Contours':'等高線'
+  const contours=button(layers,lineLabel,lineLabel,()=>{
+    showLines=!showLines
+    contours.setAttribute('aria-pressed',showLines)
+    applyContours()
+  })
+  contours.id='lines'
+  contours.hidden=true
+  contours.setAttribute('aria-pressed','false')
   const message=elementOf('div','gm-photo-note',element)
   message.setAttribute('role','status')
   message.hidden=true
@@ -156,7 +160,6 @@ window.makeMap = function makeMap(element, onSelect) {
       isPhoto=aerial
       element.dataset.layer=key
       seasonal.hidden=isPhoto
-      contours.hidden=isPhoto||flat||lo===hi
       for(const b of layerButtons)b.setAttribute('aria-pressed',key===b.dataset.layer)
       repaint()
       element.dispatchEvent(new CustomEvent('guide-layer',{detail:{layer:key}}))
@@ -217,7 +220,8 @@ window.makeMap = function makeMap(element, onSelect) {
     pin.onclick=e=>{if(e.detail===0)onSelect(index)}
     return {pin,caption,index,x:0,y:0}
   })
-  let heights,lo=0,hi=0,texture,atlas,geometry,flat=false
+  let heights,lo=0,hi=0,baseTexture,texture,atlas,geometry,flat=false,interval
+  const meshStep=max(1,ceil(Math.sqrt(cols*rows/600000)))
   let W=0,H=0,S=1,frame=0,anim=0,settle,moving=false
   // Frame the actual outline, including stops, rather than the DEM rectangle.
   const yaw=landmarks.size?-.65:-.21,tilt=landmarks.size ? .69 : .91
@@ -254,7 +258,7 @@ window.makeMap = function makeMap(element, onSelect) {
     if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
     if(stroke){ctx.lineWidth=line;ctx.strokeStyle=stroke;ctx.stroke()}
   }
-  // Rebuild on season/contour changes only. No synthetic roads or structures.
+  // No synthetic roads or structures.
   function paintTexture() {
     const ratio=min(1600/unit,8), canvas=document.createElement('canvas')
     const w=canvas.width=max(8,round(widthM*ratio)),h=canvas.height=max(8,round(heightM*ratio))
@@ -293,11 +297,6 @@ window.makeMap = function makeMap(element, onSelect) {
     }
     const image=ctx.getImageData(0,0,w,h)
     const pixels=image.data
-    const interval=hi-lo>120?10:hi-lo>50?5:hi-lo>12?2:1
-    if(!flat){
-      contours.title=en?'Contours · '+interval+' m':'等高線 '+interval+' m'
-      contours.setAttribute('aria-label',contours.title)
-    }
     const dx=1/kx,dy=1/ky
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const k=(j*w+i)*4
@@ -306,12 +305,7 @@ window.makeMap = function makeMap(element, onSelect) {
       const a=(elevation(x+dx,n)-elevation(x-dx,n))/(2*dx)
       const b=(elevation(x,n+dy)-elevation(x,n-dy))/(2*dy)
       const normal=(1+.96*a-.72*b)/Math.sqrt(1+a*a+b*b)
-      let light=.33+.67*clamp(normal,.18,1.18)+.049*(random()-.5)
-      if(showLines){
-        const z=elevation(x,n)/interval
-        const d=abs(z-round(z))*interval
-        light*=1-.39*clamp(1-d*ratio/max(.001,hypot(a,b)*1.75),0,1)
-      }
+      const light=.33+.67*clamp(normal,.18,1.18)+.049*(random()-.5)
       pixels[k]*=light;pixels[k+1]*=light;pixels[k+2]*=light
     }
     ctx.putImageData(image,0,0)
@@ -404,7 +398,7 @@ window.makeMap = function makeMap(element, onSelect) {
     gl.uniform2f(loc('size'),widthM,heightM)
     // Keep the original DEM for sampling, but bound index memory and draw
     // cost for very large imported rasters. Preserve both edge vertices.
-    const step=max(1,ceil(Math.sqrt(cols*rows/600000)))
+    const step=meshStep
     const nx=ceil((cols-1)/step)+1,ny=ceil((rows-1)/step)+1
     const count=gl.createBuffer(),length=(ny-1)*(2*nx+1)
     const indexes=new Uint32Array(length)
@@ -737,11 +731,58 @@ window.makeMap = function makeMap(element, onSelect) {
     if(fast)settle=setTimeout(()=>update(),120)
     if(!frame)frame=requestAnimationFrame(render)
   }
+  // Trace the same pair of triangles used by the terrain mesh. Draw on a
+  // copy only while enabled, so switching off restores the untouched image.
+  function withContours({canvas:source,w,h}){
+    const canvas=document.createElement('canvas')
+    canvas.width=w;canvas.height=h
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    ctx.drawImage(source,0,0)
+    ctx.globalCompositeOperation='source-atop'
+    ctx.lineCap='round'
+    ctx.beginPath()
+    const dx=w/(cols-1),dy=h/(rows-1)
+    function triangle(x,y,u,v,a,b,c){
+      // Vertices (x,y,a), (u,y,b), (x,v,c). Count a shared edge once.
+      const top=max(a,b,c)
+      for(let z=(floor(min(a,b,c)/interval)+1)*interval;z<=top;z+=interval){
+        const horizontal=(a<z)!==(b<z),vertical=(a<z)!==(c<z)
+        if(horizontal)ctx.moveTo(x+(u-x)*(z-a)/(b-a),y)
+        if(vertical){
+          const ny=y+(v-y)*(z-a)/(c-a)
+          if(horizontal)ctx.lineTo(x,ny)
+          else ctx.moveTo(x,ny)
+        }
+        if(!horizontal||!vertical){
+          const t=(z-b)/(c-b)
+          ctx.lineTo(u+(x-u)*t,y+(v-y)*t)
+        }
+      }
+    }
+    for(let j=0;j<rows-1;j+=meshStep){
+      const k=min(j+meshStep,rows-1)
+      for(let i=0;i<cols-1;i+=meshStep){
+        const l=min(i+meshStep,cols-1)
+        const b=heights[j*cols+l],c=heights[k*cols+i]
+        triangle(i*dx,j*dy,l*dx,k*dy,heights[j*cols+i],b,c)
+        triangle(l*dx,k*dy,i*dx,j*dy,heights[k*cols+l],c,b)
+      }
+    }
+    const line=max(1.4,max(w,h)/790)
+    ctx.lineWidth=line*2;ctx.strokeStyle='#fff6dc9c';ctx.stroke()
+    ctx.lineWidth=line;ctx.strokeStyle='#662c13ce';ctx.stroke()
+    let bytes
+    return {canvas,w,h,get pixels(){return bytes??=ctx.getImageData(0,0,w,h).data}}
+  }
+  function applyContours(){
+    texture=showLines?withContours(baseTexture):baseTexture
+    update()
+  }
   function repaint(){
     if(!heights)return
-    texture=isPhoto?photo:paintTexture()
+    baseTexture=isPhoto?photo:paintTexture()
     if(!isPhoto)atlas=paintCrowns()
-    update()
+    applyContours()
   }
   function move(to) {
     cancelAnimationFrame(anim)
@@ -875,7 +916,10 @@ window.makeMap = function makeMap(element, onSelect) {
     status.hidden=!flat
     if(flat)status.textContent=failed?(en?'Flat map · terrain unavailable':'地形の読込失敗・平面表示'):
       (en?'Flat map':'標高なし・平面表示')
+    interval=hi-lo>120?10:hi-lo>50?5:hi-lo>12?2:1
+    contours.title=en?'Contours at '+interval+' m intervals':interval+' m 間隔の等高線'
     contours.hidden=flat||lo===hi
+    layers.hidden=!hasPhoto&&contours.hidden
     geometry=setupRenderer()
     repaint()
     if(hasPhoto){

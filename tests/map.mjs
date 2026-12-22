@@ -6,7 +6,7 @@ import test from 'node:test'
 import {runInNewContext} from 'node:vm'
 
 const source=readFileSync(new URL('../src/map.js',import.meta.url),'utf8')
-async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false,aerial,search='',fail=false}={}){
+async function fixture({lang='en',values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false,aerial,search='',fail=false}={}){
   const nodes=[],frames=[],selected=[],events=[],tiles=[]
   function node(){
     const pixels=(w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)})
@@ -14,8 +14,8 @@ async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false,
     const ctx={
       createRadialGradient:gradient,createLinearGradient:gradient,
       drawImage(image,...rect){tiles.push([image.src,...rect])},
-      save(){},restore(){},translate(){},scale(){},beginPath(){},arc(){},
-      moveTo(){},lineTo(){},closePath(){},fill(){},clip(){},fillRect(){},
+      strokes:[],segments:[],save(){},restore(){},translate(){},scale(){},beginPath(){},arc(){},
+      moveTo(x,y){this.start=[x,y]},lineTo(x,y){this.segments.push([...this.start,x,y])},closePath(){},fill(){},clip(){},fillRect(){},
       getImageData:(x,y,w,h)=>pixels(w,h),putImageData(){},createImageData:pixels,
       setTransform(){},clearRect(){this.strokes=[]},stroke(){this.strokes.push(this.strokeStyle)}
     }
@@ -39,7 +39,7 @@ async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false,
       set src(path){this.path=path;queueMicrotask(()=>fail?this.onerror():this.onload())}
       get src(){return this.path}
     },
-    location:{search},URLSearchParams,setTimeout:()=>{},SITE:site,guideLang:'en',geo:{toLocal:p=>p},document:{createElement:node},
+    location:{search},URLSearchParams,setTimeout:()=>{},SITE:site,guideLang:lang,geo:{toLocal:p=>p},document:{createElement:node},
     fetch:async()=>({ok:true,arrayBuffer:async()=>new Float32Array(values).buffer}),
     Date:class extends Date{constructor(){super(date)}},
     requestAnimationFrame:cb=>frames.push(cb),cancelAnimationFrame(){},clearTimeout(){},
@@ -104,6 +104,8 @@ test('missing data and explicitly flat terrain are visibly distinct',async()=>{
     state.draw()
     assert.equal(state.map.elevation(0),null)
     assert.equal(state.find('status').hidden,false)
+    assert.equal(state.nodes.find(n=>n.id==='lines').hidden,true)
+    assert.equal(state.find('control gm-layers').hidden,true)
   }
   assert.notEqual(failed.find('status').textContent,flat.find('status').textContent)
 })
@@ -181,4 +183,35 @@ test('a local orthophoto uses the original non-square pixel dimensions',async()=
   const {map,tiles}=await fixture({aerial})
   assert.equal(await map.setLayer('aerial'),true)
   assert.deepEqual(tiles[0],['aerial/ortho.jpg',0,-768,1024,768])
+})
+
+test('visible bilingual contours follow the same relief on either map without another tile fetch',async()=>{
+  const {map,nodes,tiles}=await fixture({lang:'ja',aerial,values:[0,2,0,2]})
+  const lines=nodes.find(n=>n.id==='lines')
+  assert.equal(lines.innerHTML,'等高線')
+  assert.equal(lines['aria-label'],'等高線')
+  assert.match(lines.title,/1 m/)
+  assert.equal(lines['aria-pressed'],'false')
+  lines.onclick()
+  assert.equal(lines['aria-pressed'],'true')
+  await map.setLayer('aerial')
+  assert.equal(lines.hidden,false)
+  assert.equal(lines['aria-pressed'],'true')
+  const ctx=nodes.at(-1).getContext('2d')
+  assert.equal(ctx.strokes.length,2)
+  assert.ok(ctx.segments.some(([x,y,u,v])=>x===256&&u===256&&y!==v))
+  assert.ok(ctx.segments.flat().every(Number.isFinite))
+  lines.onclick()
+  await map.setLayer('illustration')
+  assert.equal(lines['aria-pressed'],'false')
+  assert.equal(tiles.filter(([src])=>src).length,4)
+  const single=await fixture({values:[0,15,15,30]})
+  const toggle=single.nodes.find(n=>n.id==='lines')
+  assert.equal(single.find('control gm-layers').hidden,false)
+  assert.equal(toggle.innerHTML,'Contours')
+  assert.match(toggle.title,/2 m/)
+  assert.equal(single.nodes.some(n=>n.dataset.layer==='aerial'),false)
+  const level=await fixture({aerial,values:[7,7,7,7]})
+  assert.equal(level.find('control gm-layers').hidden,false)
+  assert.equal(level.nodes.find(n=>n.id==='lines').hidden,true)
 })

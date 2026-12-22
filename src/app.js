@@ -255,7 +255,43 @@
     if(talk.current>=0)query.set('stop',site.points[talk.current].id);else query.delete('stop')
     location.assign(url)
   }
+  // This dialog only knows public, fixed destinations. Never pass it GPS data.
+  const away=$('away'),frame=$('away-map')
+  const access=site.accessMap
+  const destination=at=>at[1]+','+at[0]
+  const center=destination(site.points[lookup.get(access?.center)]?.at||geo.toGeo([grid.width/2,grid.height/2]))
+  $('away-title').textContent=tr(site).name+t('へのアクセス',' · Getting here')
+  frame.title=tr(site).name+t('の周辺地図（Google マップ）',' on Google Maps')
+  link($('away-link'),t('Google マップで開く','Open in Google Maps'),
+    'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(center))
+  if(access?.entrances?.length){
+    $('away-walk').hidden=false
+    for(const id of access.entrances){
+      const p=site.points[lookup.get(id)]
+      link($('away-entrances'),tr(p).name,
+        'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination(p.at))+'&travelmode=walking')
+    }
+    if(site.notice){
+      $('away-notice').textContent=tr(site).notice
+      $('away-notice').hidden=false
+    }
+  }
+  function accessMap(){
+    if(!away.open)return
+    $('away-offline').hidden=navigator.onLine!==false
+    frame.hidden=!$('away-offline').hidden
+    if(frame.hidden)frame.removeAttribute('src')
+    else frame.src='https://www.google.com/maps?q='+center+'&hl='+t('ja','en')+'&z=16&output=embed'
+  }
+  window.addEventListener('online',accessMap)
+  window.addEventListener('offline',accessMap)
+  away.addEventListener('close',()=>{
+    if(away.open)return
+    frame.removeAttribute('src')
+    frame.hidden=true
+  })
   field=window.makeField({map,prime:voice.prime,
+    away(){away.showModal();accessMap()},
     busy:()=>voice.busy||search.busy||document.activeElement===$('input')||!!$('input').value||!!document.querySelector('dialog[open]'),
     arrive(i){
       const obj=tr(site.points[i])

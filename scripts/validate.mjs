@@ -24,7 +24,8 @@ function aliases(obj,key){
 // All configuration fields go into a public file. Reject accidental metadata,
 // private notes and misspelled field names before preparing the output.
 const fields={
-  site:'id name kana aliases readings intro en bounds terrain aerial sources points routes sections map notice noticeSource',
+  site:'id name kana aliases readings intro en bounds terrain aerial sources points routes sections map notice noticeSource accessMap',
+  accessMap:'center entrances',
   'site.en':'name aliases intro phonemes notice',
   terrain:'type file source resolution format cols rows',
   aerial:'type zoom reason source file period periodEn',
@@ -120,6 +121,14 @@ export function validate(site){
     source(site.noticeSource,'noticeSource')
   }
   const points=ids(site.points,'points')
+  if(site.accessMap!==undefined){
+    record(site.accessMap,'accessMap')
+    const {center,entrances=[]}=site.accessMap
+    requireValue(points.has(center),'accessMap.center','expected an existing point')
+    list(entrances,'accessMap.entrances',0)
+    requireValue(new Set(entrances).size===entrances.length&&entrances.every(id=>points.has(id)),
+      'accessMap.entrances','expected distinct, existing entrance points')
+  }
   if(site.sections!==undefined){
     const placed=new Set()
     for(const s of list(site.sections,'sections')){

@@ -23,3 +23,17 @@
 #simulation #sim-stop { flex: 1 1 9em; min-width: 0; width: 9em; }
 #simulation label { cursor: pointer; gap: 4px; }
 #simulation input { width: 17px; height: 17px; margin: 0; accent-color: #805224; }
+#away .row button {flex:none}
+#away-title {overflow-wrap:anywhere}
+#away-map {display:block;width:100%;height:clamp(165px,32dvh,320px);border:0;border-radius:12px;background:var(--pale)}
+#away-message {font-size:15px}
+#away-offline {padding:12px;background:var(--pale);border-radius:10px}
+#away-link a,#away-entrances a {display:flex;align-items:center;justify-content:center;padding:8px 12px;min-height:44px;border-radius:12px;font-size:15px;font-weight:600;text-decoration:none;text-align:center}
+#away-link a {background:var(--green);color:white;margin-top:10px}
+#away-walk h3 {font-size:15px;margin:16px 0 6px}
+#away-entrances {display:flex;flex-wrap:wrap;gap:8px}
+#away-entrances a {flex:auto;background:var(--pale);border:1px solid var(--line)}
+#away a:hover {text-decoration:underline}
+#away small {display:block;margin-top:12px;color:var(--muted);font-size:13px}
+#away #away-notice {color:#734620}
+@media(max-width:420px){#away{padding:16px}}
