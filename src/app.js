@@ -13,14 +13,25 @@
     b.type='button';b.textContent=title;b.onclick=handler;return b
   }
   function link(parent,title,href){
-    if(!href){parent.append(document.createTextNode(title));return}
+    if(!href){const plain=document.createElement('span');plain.textContent=title;parent.append(plain);return}
     const a=document.createElement('a');a.textContent=title;a.href=href
     a.target='_blank';a.rel='noopener noreferrer';parent.append(a)
   }
   $('title').textContent=tr(site).name
   document.title=tr(site).name+t('｜立体ガイド',' · 3D guide')
   $('intro').textContent=tr(site).intro
-  $('count').textContent=site.points.length+t(' 地点',' stops')
+  if(site.map?.landmarks?.some(x=>x.type==='matsumoto-keep')){
+    document.querySelector('.identity .mark').setAttribute('hidden','')
+    $('castle-mark').removeAttribute('hidden')
+  }
+  const questionCount=site.points.reduce((n,p)=>n+p.cards.length,0)
+  $('count').textContent=site.points.length+t(' 地点',' stops')+'  ·  '+site.routes.length+t(' ルート',' routes')
+  $('all-questions').textContent=t('質問を探す（'+questionCount+'件）','Browse '+questionCount+' questions')
+  if(site.notice){
+    const n=$('visit-note')
+    n.hidden=false;n.textContent=tr(site).notice+' '
+    link(n,t('公式のお知らせ','Official notice'),site.sources.find(s=>s.id===site.noticeSource)?.url)
+  }
   $('language').hidden=!site.en
   $('language').textContent=t('English','日本語')
   label('info',t('使い方と出典','Help and credits'))
@@ -38,6 +49,40 @@
     details.append(summary)
     for(const tile of grid.tiles)link(details,tile,'https://cyberjapandata.gsi.go.jp/xyz/'+tile)
     $('credits').append(details)
+  }
+  const aerial=site.aerial
+  if(aerial?.tiles?.length){
+    link($('credits'),t(aerial.credit,aerial.creditEn),aerial.url)
+    if(aerial.periodUrl)link($('credits'),t('中心付近の撮影時期（地理院タイル）','Photo date at map centre (GSI)'),aerial.periodUrl)
+    if(aerial.termsUrl)link($('credits'),t('国土地理院の利用条件','GSI terms'),aerial.termsUrl)
+    const mapSource=document.createElement('a')
+    const original=$('attribution').firstElementChild
+    mapSource.target='_blank';mapSource.rel='noopener noreferrer'
+    const photoSource=site.sources.find(s=>s.url===aerial.url)
+    const elevation=document.createElement('span')
+    if(aerial.type==='local'&&site.terrain.type==='gsi'){
+      elevation.append(' · ');link(elevation,t('地形 © 国土地理院（加工）','Terrain © GSI'),grid.url)
+      elevation.hidden=true
+      $('attribution').append(elevation)
+    }
+    $('map').addEventListener('guide-layer',event=>{
+      const showing=event.detail.layer==='aerial'
+      elevation.hidden=!showing
+      if(showing){
+        const stamp=t(aerial.period||'時期不明',aerial.periodEn||'undated')
+        const title=aerial.type==='gsi'?t('航空写真・地形 © 国土地理院','Aerial & terrain © GSI'):
+          t(photoSource?.label||aerial.credit,photoSource?.labelEn||aerial.creditEn)
+        mapSource.textContent=title+' ('+stamp+')'
+        original.replaceWith(mapSource)
+        mapSource.href=aerial.url
+      }else{
+        mapSource.replaceWith(original)
+      }
+    })
+  }else if(aerial?.reason){
+    const message=document.createElement('p')
+    message.textContent=t('航空写真なし · ','No aerial layer · ')+aerial.reason
+    $('credits').append(message)
   }
   for(const s of site.sources){
     if(/openstreetmap\.org\/copyright/.test(s.url)){
@@ -110,16 +155,43 @@
     if(i!=null){
       field.mark(i)
       if(i!==talk.current||result.card===-1)map.focus(i)
-      if(route)step=route.stops.findIndex(s=>s.point===site.points[i].id)
+      if(route){
+        const pos=route.stops.findIndex(s=>s.point===site.points[i].id)
+        if(pos>=0)step=pos
+      }
       controls()
     }
     talk.remember(result)
     const stop=route?.stops[step]
-    const directions=i!=null&&result.card===-1&&stop?.next?tr(stop)?.next:''
+    const directions=i!=null&&result.card===-1&&stop?.next&&stop.point===site.points[i].id?tr(stop)?.next:''
     const text=result.text+(directions?' '+directions:'')
     $('welcome').hidden=true;$('detail').hidden=false
     const at=site.points[i??talk.current]
     $('place').textContent=result.heading||(at?tr(at).name:tr(site).name)
+    const photo=i!=null&&result.card===-1&&at?.photo
+    $('photo').hidden=!photo
+    if(photo){
+      const caption=t(photo.caption,photo.captionEn)
+      $('photo-thumb').src=photo.file
+      $('photo-thumb').alt=caption
+      $('photo').lastElementChild.textContent=t('写真を見る','View photo')
+      $('photo').onclick=()=>{
+        $('photo-title').textContent=caption
+        $('full-photo').src=photo.file
+        $('full-photo').alt=caption
+        const author=site.sources.find(s=>s.id===photo.source)
+        const el=$('photo-credit')
+        el.replaceChildren()
+        link(el,en&&author.titleEn||author.title,author.url)
+        el.append(' · '+(en&&author.noteEn||author.note))
+        $('album').showModal()
+      }
+    }
+    $('topics').hidden=!at
+    if(at){
+      $('topics').textContent=t('この地点の質問 '+at.cards.length+' 件','All '+at.cards.length+' questions')
+      $('topics').onclick=()=>browse(at.id)
+    }
     $('question').textContent=question;$('question').hidden=!question
     $('reply').textContent=text
     const source=site.sources.find(s=>s.id===result.source)
@@ -177,6 +249,8 @@
     const to=t('en','ja')
     try{localStorage.setItem(site.id+'.lang',to)}catch{}
     query.set('lang',to)
+    if($('map').dataset.layer==='aerial')query.set('layer','aerial')
+    else query.delete('layer')
     if(route)query.set('route',route.id);else query.delete('route')
     if(talk.current>=0)query.set('stop',site.points[talk.current].id);else query.delete('stop')
     location.assign(url)
@@ -248,12 +322,71 @@
     const distance=path.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-path[i][0],y-path[i][1]),0)
     const notes=document.createElement('small')
     notes.textContent=r.stops.length+t(' 地点・約 ',' stops · ≈ ')+Math.round(distance)+' m'
-    row.append(notes);$('route-list').append(row)
+    if(tr(r).access)notes.prepend(tr(r).access+' · ')
+    const stops=document.createElement('span')
+    stops.textContent=r.stops.map(s=>tr(site.points[lookup.get(s.point)]).name).join(' · ')
+    row.append(notes,stops);$('route-list').append(row)
   }
+  const groups=site.sections||[{points:site.points.map(p=>p.id)}]
+  const fold=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[\s\p{P}]/gu,'')
+  function indexCards(only){
+    const dest=$('catalog'),term=fold($('filter').value)
+    dest.replaceChildren()
+    for(const group of groups){
+      const area=document.createElement('section')
+      for(const key of group.points){
+        const i=lookup.get(key),p=site.points[i]
+        if(only&&key!==only&&!term)continue
+        const name=tr(p).name
+        const all=!term||[name,p.kana,p.name,...(tr(p).aliases||[])].some(s=>fold(s).includes(term))
+        const cards=p.cards.map((c,j)=>({j,c:tr(c)})).filter(({c})=>all||[c.q,c.a,...(c.aliases||[])].some(s=>fold(s).includes(term)))
+        if(!cards.length)continue
+        const details=document.createElement('details'),summary=document.createElement('summary')
+        summary.textContent=(i+1)+'　'+name
+        const count=document.createElement('small')
+        count.textContent=cards.length+t('問',' Qs')
+        summary.append(count)
+        details.open=!!term||key===only
+        details.append(summary,button(t('地点の解説を聞く','Hear the introduction'),()=>{closeIndex();select(i)}))
+        for(const {c,j} of cards){
+          const item=button(c.q,()=>{closeIndex();display(talk.point(i,j),c.q)})
+          item.className='catalog-q';details.append(item)
+        }
+        area.append(details)
+      }
+      if(area.childElementCount){
+        if(group.name){
+          const heading=document.createElement('h3')
+          heading.textContent=tr(group).name
+          area.prepend(heading)
+        }
+        dest.append(area)
+      }
+    }
+    if(!dest.childElementCount)dest.textContent=t('該当する質問がありません。別の言葉で探してみてください。','No questions found. Try another word.')
+    dest.scrollTop=0
+  }
+  function closeIndex(){$('explorer').close();expand(false)}
+  function browse(only){
+    const input=$('filter')
+    input.value=''
+    input.placeholder=t('地名やキーワードで検索','Search places and questions')
+    label('filter',input.placeholder)
+    input.oninput=()=>indexCards()
+    indexCards(only)
+    $('explorer').showModal()
+  }
+  $('browse').onclick=$('all-questions').onclick=$('count').onclick=()=>browse()
   $('start').textContent='▶  '+t('散策を始める','Start walk')+' · '+tr(site.routes[0]).name
   $('start').onclick=()=>begin(site.routes[0])
   site.points.forEach((p,i)=>{
     const b=button(tr(p).name,()=>select(i))
+    const section=site.sections?.find(s=>s.points[0]===p.id)
+    if(section){
+      const sub=document.createElement('h4')
+      sub.textContent=tr(section).name
+      $('places').append(sub)
+    }
     const n=document.createElement('b');n.textContent=i+1;b.prepend(n);$('places').append(b)
   })
   // Shared links must never start location tracking, recording or audio.

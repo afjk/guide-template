@@ -1,6 +1,6 @@
 {
   "name": "guide-template",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {"node": ">=24"},
@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "check": "node scripts/validate.mjs",
     "test": "node --test tests/field.mjs tests/terrain.mjs tests/map.mjs tests/*.test.mjs",
+    "verify": "node scripts/verify.mjs",
     "serve": "node scripts/serve.mjs",
     "skill": "node scripts/package-skill.mjs"
   }

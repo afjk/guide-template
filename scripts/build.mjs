@@ -1,6 +1,7 @@
-import {cp, mkdtemp, writeFile, readFile, rename, rm, readdir, lstat} from 'node:fs/promises'
+import {cp, realpath, mkdir, copyFile, mkdtemp, writeFile, readFile, rename, rm, readdir, lstat} from 'node:fs/promises'
 import {dirname, resolve, join} from 'node:path'
 import {readSite} from './validate.mjs'
+import {buildAerial} from './aerial.mjs'
 import {buildTerrain} from './terrain.mjs'
 import {prepareAssets} from './assets.mjs'
 import {buildIndex} from './index.mjs'
@@ -9,6 +10,16 @@ import {buildIndex} from './index.mjs'
 const root=resolve(import.meta.dirname,'..')
 const destination=join(root,'dist')
 const mark='guide-template/1'
+async function stagePhotos(out,site,dir){
+  const base=await realpath(dir)
+  for(const {photo} of site.points){
+    if(!photo)continue
+    const source=join(base,photo.file)
+    if(await realpath(source)!==source||!(await lstat(source)).isFile())throw Error('Only local photo files are supported')
+    await mkdir(join(out,'photos'),{recursive:true})
+    await copyFile(source,join(out,photo.file))
+  }
+}
 export async function build(file){
   const config=resolve(file)
   const site=await readSite(config)
@@ -29,10 +40,14 @@ export async function build(file){
     console.log('Preparing '+site.name+' · '+site.points.length+' stops / '+site.routes.length+' routes')
     const results=await Promise.allSettled([
       buildTerrain(out,site,dirname(config)),
-      prepareAssets(out,site)
+      prepareAssets(out,site),
+      buildAerial(out,site,dirname(config)),
+      stagePhotos(out,site,dirname(config))
     ])
     for(const r of results)if(r.status==='rejected')throw r.reason
     site.grid=results[0].value
+    site.aerial=results[2].value
+    console.log('Aerial · '+(site.aerial.credit||site.aerial.reason))
     site.terrain={type:site.terrain.type,source:site.terrain.source}
     console.log('Indexing Japanese guide cards with Ruri')
     site.documents=await buildIndex(out,site)

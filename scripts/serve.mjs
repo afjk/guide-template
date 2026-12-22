@@ -3,7 +3,7 @@ import {stat} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {extname,resolve,sep} from 'node:path'
 
-const types={'.html':'text/html; charset=utf-8','.txt':'text/plain; charset=utf-8','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.svg':'image/svg+xml','.json':'application/json'}
+const types={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.html':'text/html; charset=utf-8','.txt':'text/plain; charset=utf-8','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.svg':'image/svg+xml','.json':'application/json'}
 export function serve(port=8000){
   const root=resolve(import.meta.dirname,'../dist')
   const server=createServer(async(req,res)=>{

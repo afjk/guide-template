@@ -15,7 +15,7 @@
   <div class="identity"><svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><g fill="#1b5946">
    <path d="M16 16C2 13 2 5 3 3Q17 2 16 16M20 16Q19 2 33 3Q33 15 20 16M16 20Q1 21 3 33Q17 33 16 20M20 20Q34 20 33 33Q20 33 20 20"/></g>
    <circle cx="18" cy="18" r="3" fill="#c5994a"/>
-  </svg><h1 id="title"></h1></div>
+  </svg><svg id="castle-mark" hidden class="mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="currentColor"><path d="M20 2 8 10h5v4L5 20h5v4L1 30h7v3h24v-3h7l-9-6v-4h5l-8-6v-4h5Z"/><path d="M7 34h26l3 4H4Z" fill="#ac7b38"/></g><g fill="#fffef9"><path d="M14 10h12v3H14zM11 20h18v3H11zM9 29h22v3H9z"/></g><path stroke="currentColor" stroke-width="1.8" d="M18 10v3m4-3v3M15 20v4m5-4v4m5-4v4M13 29v4m7-4v4m7-4v4"/></svg><h1 id="title"></h1></div>
   <button id="language" hidden></button>
   <button id="voice-open"><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 6v12M21 10v4"/></svg><span data-en="Voice">声</span></button>
   <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 8q4 4 0 8m3-11q7 7 0 14"/><path class="muted" d="M2 2l20 20"/></svg></button>
@@ -26,6 +26,7 @@
     <div id="map"></div>
     <div id="attribution"></div>
     <nav class="tools">
+      <button id="browse"><svg viewBox="0 0 24 24"><circle cx="4" cy="5" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="19" r="1"/><path d="M9 5h12M9 12h12M9 19h12"/></svg><span data-en="Explore">見どころ</span></button>
       <button id="routes"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7 6h10a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/></svg><span data-en="Routes">散策ルート</span></button>
       <button id="locate"><svg viewBox="0 0 24 24"><path d="M3 10 21 3 14 21 11 13Z"/></svg><span data-en="On-site guide">現地ガイド</span></button>
       <button id="expand"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg><span data-en="Full map">全画面</span></button>
@@ -41,16 +42,18 @@
     <div id="course" hidden><button id="prev"></button><button id="progress"></button><button id="next"></button></div>
     <div id="story">
       <section id="welcome">
-        <div class="row"><h2 data-en="Explore on foot">歩いて楽しむ</h2><small id="count"></small></div>
+        <div class="row" id="summary"><h2 data-en="Explore on foot">歩いて楽しむ</h2><button id="count"></button></div>
         <p id="intro"></p>
         <button class="accent" id="start"></button>
+        <div id="spot-heading" class="row"><h3 data-en="Highlights">見どころ</h3><button id="all-questions"></button></div>
         <div id="places"></div>
       </section>
       <section id="detail" hidden>
         <div class="row"><button id="home" data-en="‹ Places">‹ 一覧</button><h2 id="place"></h2><button id="replay"></button></div>
+        <button id="photo" hidden><img alt="" id="photo-thumb"><span></span></button>
         <div id="question" hidden></div>
         <div id="reply" aria-live="polite"></div>
-        <a id="reference" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div class="row"><button id="topics"></button><a id="reference" target="_blank" rel="noopener noreferrer" hidden></a></div>
       </section>
     </div>
     <div id="aside-note" role="status" hidden></div>
@@ -67,8 +70,19 @@
 </main>
 <dialog id="route-picker">
   <form method="dialog" class="row"><h2 data-en="Walking routes">散策ルート</h2><button data-en="Close">閉じる</button></form>
+  <div id="visit-note" hidden></div>
   <div id="route-list"></div>
   <button id="clear-route" data-en="Clear route">ルートを解除</button>
+</dialog>
+<dialog id="explorer">
+  <form method="dialog" class="row"><h2 data-en="Explore the guide">見どころと質問</h2><button autofocus data-en="Close">閉じる</button></form>
+  <input id="filter" type="search" maxlength="80" autocomplete="off">
+  <div id="catalog"></div>
+</dialog>
+<dialog id="album">
+  <form method="dialog" class="row"><h2 id="photo-title"></h2><button data-en="Close">閉じる</button></form>
+  <img id="full-photo" alt="">
+  <div id="photo-credit"></div>
 </dialog>
 <dialog id="sources">
   <form method="dialog" class="row"><h2 data-en="About this guide">使い方と資料</h2><button data-en="Close">閉じる</button></form>
@@ -79,6 +93,7 @@
 </dialog>
 <script src="site.js"></script>
 <script src="geo.js"></script>
+<script src="landmark.js"></script>
 <script src="map.js"></script>
 <script src="field.js"></script>
 <script src="conversation.js"></script>

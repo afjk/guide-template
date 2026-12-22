@@ -37,6 +37,33 @@ try{
  assert.equal(await page.evaluate(()=>gpsCalls),0)
  await shot('start')
  await click('#sound')
+ if(site.aerial?.tiles?.length){
+   await click('button[data-layer="aerial"]')
+   await page.waitForSelector('#map[data-layer="aerial"]')
+   if(site.aerial.period)assert.ok((await text('#attribution')).includes(site.aerial.period))
+   await wait(320)
+   await shot('aerial')
+   await click('button[data-layer="illustration"]')
+   await page.waitForSelector('#map[data-layer="illustration"]')
+ }
+ await click('#browse')
+ assert.equal(await page.locator('#catalog .catalog-q').count(),site.points.flatMap(p=>p.cards).length)
+ const query=site.points.at(-1).cards[0]
+ await page.fill('#filter',query.q)
+ await page.locator('#catalog .catalog-q').filter({hasText:query.q}).first().click()
+ assert.equal(await text('#reply'),query.a)
+ await click('#home')
+ const withPhoto=site.points.findIndex(p=>p.photo)
+ if(withPhoto>=0){
+   await page.locator('#places button').nth(withPhoto).click()
+   await click('#photo')
+   await page.waitForSelector('#album[open]')
+   await page.waitForFunction(()=>document.getElementById('full-photo').naturalWidth>0)
+   assert.equal(await text('#photo-title'),site.points[withPhoto].photo.caption)
+   await shot('photo')
+   await page.keyboard.press('Escape')
+   await click('#home')
+ }
  for(const [i,r] of site.routes.entries()){
    await click('#routes')
    await page.locator('#route-list button').nth(i).click()

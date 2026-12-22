@@ -4,6 +4,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
+import {review} from '../scripts/verify.mjs'
 import {readSite,validate} from '../scripts/validate.mjs'
 
 const garden=await readSite(new URL('../examples/garden.json',import.meta.url))
@@ -23,6 +24,7 @@ test('init takes a name, creates a research draft, and never overwrites existing
   assert.match(draft.id,/^[a-z][a-z0-9_-]{0,49}$/)
   for(const key of ['bounds','sources','points','routes'])assert.deepEqual(draft[key],[])
   assert.equal(draft.terrain.type,'gsi')
+  assert.equal(draft.aerial.type,'gsi')
   assert.match(run('validate').stderr,/site\.intro/)
   assert.match(run('init','別の場所').stderr,/EEXIST/)
   assert.deepEqual(await read('site.json'),draft)
@@ -162,11 +164,48 @@ test('bilingual guides require complete translations, readings and valid questio
   invalid((s,p)=>p.cards[0].en.q=p.cards[1].en.q.toUpperCase(),/duplicate question/)
 })
 
-test('a new two-gate guide has its own bounds, path and evidence',()=>{
+test('full Matsumoto Castle covers the official highlights on three different walks',async()=>{
+  assert.deepEqual(review(gates),{points:16,routes:3,questions:82,manual:[],findings:[]})
   assert.equal(gates.name,'松本城')
-  assert.deepEqual(gates.points.map(p=>p.name),['太鼓門','黒門前'])
-  assert.equal(gates.routes[0].path.length,19)
-  assert.equal(gates.points.flatMap(p=>p.cards).length,4)
-  assert.ok(gates.sources.some(s=>s.url.startsWith('https://www.matsumoto-castle.jp/')))
+  assert.equal(gates.sections.length,4)
+  assert.equal(gates.aerial.type,'local')
+  assert.equal(gates.aerial.period,'2024年度')
+  assert.deepEqual(gates.routes.map(r=>r.id),['moats','garden','short'])
+  assert.equal(gates.routes[1].access,'有料区間あり')
+  assert.ok(gates.routes[0].stops.filter(s=>['ninomaru','okane'].includes(s.point)).every(s=>s.radius===null))
+  assert.equal(gates.map.landmarks.length,6)
+  const ids=gates.points.map(p=>p.id)
+  for(const k of ['taiko','kuro','inner','west','uzumi','honmaru','ninomaru','tenshu','inui','tatsumi','tsukimi'])
+    assert.ok(ids.includes(k),k)
   assert.doesNotMatch(JSON.stringify(gates),/甲府城|新宿御苑|新府城/)
+  assert.equal(gates.points.filter(p=>p.photo).length,8)
+  for(const p of gates.points)if(p.photo){
+    const bytes=await readFile(new URL('../examples/'+p.photo.file,import.meta.url))
+    assert.equal(bytes.subarray(8,12).toString(),'WEBP')
+  }
+})
+test('final checks flag the old two-stop trial, missing imagery or incomplete questions',()=>{
+  const s=structuredClone(gates)
+  s.aerial={type:'none',reason:'資料不足'}
+  s.points=s.points.slice(0,2)
+  s.points[0].cards.splice(2)
+  delete s.sections
+  const issues=review(s).findings.join(' ')
+  for(const msg of ['試走版','目次','航空写真','質問'])assert.ok(issues.includes(msg),msg)
+})
+test('imagery, point photos, sections and landmark footprints are validated',()=>{
+  for(const [change,pattern] of [
+    [s=>s.aerial.file='../x.jpg',/aerial.file/],
+    [s=>s.aerial.source='absent',/aerial.source/],
+    [s=>s.aerial={type:'none'},/aerial.reason/],
+    [s=>s.aerial={type:'gsi',zoom:35},/aerial.zoom/],
+    [s=>s.sections[1].points.push('kuro'),/repeated point/],
+    [s=>s.sections.pop(),/missing a point/],
+    [s=>s.points.find(p=>p.photo).photo.file='../other.jpg',/photo/],
+    [s=>s.map.landmarks[0].building=1000,/footprint/]
+  ]){
+    const s=structuredClone(gates);delete s.grid
+    change(s)
+    assert.throws(()=>validate(s),pattern)
+  }
 })

@@ -14,9 +14,10 @@ window.makeMap = function makeMap(element, onSelect) {
   const data = site.map || {}
   const lines = key => (data[key] || []).map(path=>path.map(local))
   const paths = lines('paths'), water = lines('water'), buildings = lines('buildings')
+  const landmarks=window.makeLandmarks?.(data.landmarks,buildings)||new Map()
   const trees = (data.trees || []).map(local)
-  const border = data.border?.length ? data.border.map(local) :
-    [[0,0],[widthM,0],[widthM,heightM],[0,heightM]]
+  const bounds=[[0,0],[widthM,0],[widthM,heightM],[0,heightM]]
+  const border=data.border?.length?data.border.map(local):bounds
   const elementOf = (tag, name, parent) => {
     const el = document.createElement(tag)
     el.className = name
@@ -53,6 +54,15 @@ window.makeMap = function makeMap(element, onSelect) {
   const north=button(control('compass'),en?'Face north':'北を上にする',
     '<svg viewBox="-20 -20 40 40" aria-hidden="true"><text x="0" y="-10" text-anchor="middle" font-size="10" font-weight="700" fill="#214c40">N</text><path d="M0 -8 7 5 0 2 -7 5Z" fill="#bd4c34"/><path d="M0 15 7 6 0 4 -7 6Z" fill="#254838"/></svg>',
     ()=>move({...view,yaw:0}))
+  let showPins=true
+  const pinTools=control('pin-tools')
+  const pinToggle=button(pinTools,en?'Point markers':'地点番号を表示',
+    icon('M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0z M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0z'),()=>{
+      showPins=!showPins
+      pinToggle.setAttribute('aria-pressed',showPins)
+      update()
+    })
+  pinToggle.setAttribute('aria-pressed','true')
   const tools=control('zoom')
   button(tools,en?'Fit map':'全体を表示',icon('M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5'),()=>move(initial()))
   const contours=button(tools,en?'Contours':'等高線',icon('M3 17Q4 4 15 4T21 13Q17 21 9 20T3 17 M8 14Q10 7 15 9T14 15Q8 18 8 14'),()=>{
@@ -63,6 +73,96 @@ window.makeMap = function makeMap(element, onSelect) {
   contours.setAttribute('aria-pressed','false')
   button(tools,en?'Zoom in':'拡大',icon('M4 12h16M12 4v16'),()=>zoom(1.4))
   button(tools,en?'Zoom out':'縮小',icon('M4 12h16'),()=>zoom(1/1.4))
+  // Wait for a user request to fetch the same-origin photo tiles. The JPEG
+  // files start in the north; both terrain renderers sample from the south.
+  // Round shared tile edges once in canvas space so no seams show at zoom.
+  const hasPhoto=['gsi','local'].includes(site.aerial?.type)&&site.aerial.tiles?.length>0
+  const layers=control('layers')
+  layers.hidden=!hasPhoto
+  layers.setAttribute('role','group')
+  layers.setAttribute('aria-label',en?'Map style':'地図の種類')
+  const layerButtons=['illustration','aerial'].map((key,i)=>{
+    const text=(en?['Map','Aerial photo']:['絵地図','航空写真'])[i]
+    const symbol=i?'M3 5h18v14H3z M3 17l6-7 5 6 3-3 4 4 M16 9h.1':'M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3z M8 2v17 M16 5v17'
+    const b=button(layers,text,icon(symbol)+text,()=>setLayer(key))
+    if(i&&site.aerial?.period)b.title=en?'Date near map center · '+(site.aerial.periodEn||site.aerial.period):
+      '中心付近の撮影時期　'+site.aerial.period
+    b.dataset.layer=key
+    b.setAttribute('aria-pressed',!i)
+    b.disabled=true
+    return b
+  })
+  const message=elementOf('div','gm-photo-note',element)
+  message.setAttribute('role','status')
+  message.hidden=true
+  let photo,loading,request=0,isPhoto=false
+  element.dataset.layer='illustration'
+  async function loadPhoto(){
+    const tiles=site.aerial.tiles
+    const [west,south,east,north]=tiles[0].bounds
+    const [x,n]=local([west,south]),[u,v]=local([east,north])
+    const ratio=min((tiles[0].width||256)/(u-x),(tiles[0].height||256)/(v-n),3072/unit)
+    const canvas=document.createElement('canvas')
+    const w=canvas.width=max(1,round(widthM*ratio)),h=canvas.height=max(1,round(heightM*ratio))
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    ctx.setTransform(1,0,0,-1,0,0)
+    let next=0
+    await Promise.all(Array.from({length:min(6,tiles.length)},async()=>{
+      while(next<tiles.length){
+        const {src,bounds:[west,south,east,north]}=tiles[next++]
+        if(!/^aerial\/[a-zA-Z0-9_-]+\.jpe?g$/i.test(src))throw Error('Invalid local photo path')
+        const image=new Image()
+        await new Promise((resolve,reject)=>{
+          image.onload=resolve;image.onerror=reject;image.src=src
+        })
+        const [x,n]=local([west,south]),[u,v]=local([east,north])
+        const left=round(x*w/widthM),right=round(u*w/widthM)
+        const bottom=round(n*h/heightM),top=round(v*h/heightM)
+        ctx.drawImage(image,left,-top,right-left,top-bottom)
+      }
+    }))
+    // Only read back CPU pixels if WebGL is unavailable or lost.
+    let bytes
+    return {canvas,w,h,get pixels(){return bytes??=ctx.getImageData(0,0,w,h).data}}
+  }
+  async function setLayer(key){
+    if(!hasPhoto||!['illustration','aerial'].includes(key))return false
+    const id=++request
+    const aerial=key==='aerial'
+    clearTimeout(message.timer)
+    message.hidden=true
+    layers.setAttribute('aria-busy','false')
+    if(aerial&&!photo){
+      layers.setAttribute('aria-busy','true')
+      message.textContent=en?'Loading aerial photo…':'航空写真を読み込み中…'
+      message.hidden=false
+      try{
+        loading??=loadPhoto().finally(()=>{loading=null})
+        photo=await loading
+      }catch{
+        if(id===request){
+          layers.setAttribute('aria-busy','false')
+          message.textContent=en?'Photo unavailable. Tap to retry.':'航空写真を読み込めません。再度お試しください。'
+          message.timer=setTimeout(()=>{message.hidden=true;update()},5000)
+          update()
+        }
+        return false
+      }
+      if(id!==request)return false
+      layers.setAttribute('aria-busy','false')
+      message.hidden=true
+    }
+    if(aerial!==isPhoto){
+      isPhoto=aerial
+      element.dataset.layer=key
+      seasonal.hidden=isPhoto
+      contours.hidden=isPhoto||flat||lo===hi
+      for(const b of layerButtons)b.setAttribute('aria-pressed',key===b.dataset.layer)
+      repaint()
+      element.dispatchEvent(new CustomEvent('guide-layer',{detail:{layer:key}}))
+    }
+    return true
+  }
   const seasonal=control('seasons')
   seasonal.setAttribute('role','group')
   seasonal.setAttribute('aria-label',en?'Seasonal illustration':'季節のイメージ')
@@ -101,8 +201,8 @@ window.makeMap = function makeMap(element, onSelect) {
     if(points.length)out.push(closed?points[0]:points.at(-1))
     return out
   }
-  const rim=sampleLine(border,true)
-  let trail=[],selected=-1,fix=null,heading=null
+  const rim=sampleLine(border,true),photoRim=sampleLine(bounds,true)
+  let routeStops,trail=[],selected=-1,fix=null,heading=null
   const markers=site.points.map((point,index)=>{
     const pin=elementOf('button','gm-pin',labels)
     pin.type='button'
@@ -120,7 +220,7 @@ window.makeMap = function makeMap(element, onSelect) {
   let heights,lo=0,hi=0,texture,atlas,geometry,flat=false
   let W=0,H=0,S=1,frame=0,anim=0,settle,moving=false
   // Frame the actual outline, including stops, rather than the DEM rectangle.
-  const yaw=-.21,tilt=.91
+  const yaw=landmarks.size?-.65:-.21,tilt=landmarks.size ? .69 : .91
   let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity
   for(const [x,n] of border.concat(anchors)){
     const u=x*cos(yaw)+n*sin(yaw),d=x*sin(yaw)-n*cos(yaw)
@@ -408,7 +508,7 @@ window.makeMap = function makeMap(element, onSelect) {
     return ctx
   }
   function drawRim(ctx) {
-    const edge=rim.map(p=>project(p)),thickness=unit*.036*S*cos(view.tilt)
+    const edge=(isPhoto?photoRim:rim).map(p=>project(p)),thickness=unit*.036*S*cos(view.tilt)
     polygon(ctx,edge.map(([x,y])=>[x,y+thickness]),'#9a8056')
     for(let i=1;i<edge.length;i++){
       const [x,y]=edge[i-1],[u,v]=edge[i]
@@ -422,6 +522,7 @@ window.makeMap = function makeMap(element, onSelect) {
     }
     polygon(ctx,edge,'#a5c379')
   }
+  const clearances=[]
   function drawObjects(ctx) {
     const lift=S*cos(view.tilt)
     const visible=[]
@@ -431,13 +532,15 @@ window.makeMap = function makeMap(element, onSelect) {
       if(x < -margin||x>W+margin||y < -margin||y>H+margin)continue
       visible.push({x,y,r,i})
     }
-    for(const building of buildings){
+    for(const [index,building] of buildings.entries()){
       const corners=building.map(p=>project(p))
       const y=max(...corners.map(p=>p[1]))
-      visible.push({corners,y})
+      const landmark=landmarks.get(index)
+      visible.push({corners,y,landmark})
     }
     visible.sort((a,b)=>a.y-b.y)
-    for(const {x,y,r,i,corners} of visible){
+    for(const {x,y,r,i,corners,landmark} of visible){
+      if(landmark){landmark(ctx,project,elevation,view,S,moving);continue}
       if(corners){
         const h=clamp(unit*.012,3.5,8)*lift
         const roof=corners.map(([x,y])=>[x,y-h])
@@ -501,7 +604,7 @@ window.makeMap = function makeMap(element, onSelect) {
   let controls=[]
   function measure(){
     const root=element.getBoundingClientRect()
-    controls=[north,tools,seasonal,scaleBar,status].filter(el=>!el.hidden).map(el=>{
+    controls=[north,tools,seasonal,scaleBar,status,layers,message,pinTools].filter(el=>!el.hidden).map(el=>{
       const r=el.getBoundingClientRect()
       return [r.left-root.left,r.top-root.top,r.right-root.left,r.bottom-root.top]
     })
@@ -520,7 +623,8 @@ window.makeMap = function makeMap(element, onSelect) {
     }
     for(const p of markers){
       const [sx,sy]=project(anchors[p.index])
-      p.pin.hidden=sx<0||sx>W||sy<0||sy>H
+      p.pin.hidden=sx<0||sx>W||sy<0||sy>H||!showPins||
+        (p.index!==selected&&!!routeStops&&!routeStops.has(site.points[p.index].id))
       if(p.pin.hidden)continue
       p.sx=sx;p.sy=sy;p.x=sx;p.y=sy
       contain(p)
@@ -539,6 +643,16 @@ window.makeMap = function makeMap(element, onSelect) {
           const m=(gap-d)/2,u=d?dx/d:1,v=d?dy/d:0
           b.x+=u*m;b.y+=v*m;a.x-=u*m;a.y-=v*m
         }
+        // Keep the actual tower visible beneath nearby point numbers.
+        for(const [x,top,bottom,r] of clearances){
+          const q=clamp(a.y,top,bottom),dx=a.x-x,dy=a.y-q,d=hypot(dx,dy)
+          const radius=r+half+2
+          if(d<radius){
+            a.x=x+(d?dx*radius/d:radius)
+            a.y=q+(d?dy*radius/d:0)
+            stable=false
+          }
+        }
         if(location){
           const dx=a.x-location[0],dy=a.y-location[1],d=hypot(dx,dy)
           if(d<27){
@@ -553,36 +667,61 @@ window.makeMap = function makeMap(element, onSelect) {
     }
     for(const p of visible){
       if(hypot(p.sx-p.x,p.sy-p.y)>half-2){
-        const points=[[p.sx,p.sy],[p.x,p.y]]
+        // Stop the pointer at the edge of a large model rather than
+        // drawing a line through its roof.
+        let start=[p.sx,p.sy]
+        for(const [x,top,bottom,r] of clearances){
+          const near=[x,clamp(p.sy,top,bottom)]
+          if(hypot(p.sx-x,p.sy-near[1])>r)continue
+          const u=p.x-near[0],v=p.y-near[1],scale=min(1,r*.84/max(.1,hypot(u,v)))
+          start=[x+scale*u,near[1]+scale*v]
+        }
+        const points=[start,[p.x,p.y]]
         polygon(ctx,points,null,'#fff',3)
         polygon(ctx,points,null,'#355543',1)
       }
       p.pin.style.transform='translate('+p.x+'px,'+p.y+'px) translate(-50%,-50%)'
       p.pin.setAttribute('aria-pressed',selected===p.index)
       const halfWidth=min(W*.225,110,14+Array.from(p.caption.textContent).length*(en?4:7))
-      const y=p.y-39
-      p.caption.hidden=selected!==p.index||moving||p.x<halfWidth||p.x>W-halfWidth||y<16||
-        controls.some(([l,t,r,b])=>p.x+halfWidth>l&&p.x-halfWidth<r&&y-16<b&&y+16>t)||
-        visible.some(q=>q!==p&&abs(p.x-q.x)<halfWidth+half&&abs(y-q.y)<gap)||
-        !!(location&&abs(location[0]-p.x)<halfWidth+10&&abs(location[1]-y)<28)
+      p.caption.hidden=true
+      if(selected!==p.index||moving)continue
+      const side=halfWidth+half+6
+      for(const [dx,dy] of [[0,-39],[side,0],[-side,0],[0,39]]){
+        const x=p.x+dx,y=p.y+dy
+        if(x<halfWidth||x>W-halfWidth||y<16||y>H-16||
+          controls.some(([l,t,r,b])=>x+halfWidth>l&&x-halfWidth<r&&y-16<b&&y+16>t)||
+          visible.some(q=>q!==p&&abs(x-q.x)<halfWidth+half&&abs(y-q.y)<gap)||
+          clearances.some(([cx,top,bottom,r])=>abs(cx-x)<r+halfWidth&&y+16>top-r&&y-16<bottom+r)||
+          (location&&abs(location[0]-x)<halfWidth+10&&abs(location[1]-y)<28))continue
+        p.caption.hidden=false
+        p.caption.style.transform='translate('+dx+'px,'+(dy+39)+'px)'
+        break
+      }
     }
   }
   const baseScale=()=>max(.0001,min(
     (W-50)/max(1,right-left),
-    (H-76)/max(1,(front-back)*sin(tilt)+cos(tilt)*(hi-lo+.04*unit))))
+    (H-(hasPhoto?min(96,H*.31):76))/max(1,(front-back)*sin(tilt)+cos(tilt)*(hi-lo+.04*unit))))
   function render(){
     frame=0
     if(!geometry||!texture||!W||!H)return
     S=baseScale()*view.zoom
     // Leave more room for the seasonal toolbar at the bottom in overview.
     const blend=view.overview*min(1,1/view.zoom)
-    view.h=(1-blend)*elevation(view.x,view.n)+blend*((hi+lo)/2-14/S/cos(tilt))
+    view.h=(1-blend)*elevation(view.x,view.n)+blend*((hi+lo)/2-(hasPhoto?0:14)/S/cos(tilt))
     const ratio=min(devicePixelRatio||1,2,2200/max(W,H))
     drawRim(layer(base,ratio))
     geometry(ratio)
     const ctx=layer(overlay,ratio)
-    drawObjects(ctx)
+    clearances.length=0
+    for(const landmark of landmarks.values())if(landmark.center){
+      const [x,y]=project(landmark.center)
+      const rise=isPhoto?0:(landmark.height||33)*S*cos(view.tilt)
+      clearances.push([x,y-rise,y,clamp(14*S,12,min(W,H)*.29)])
+    }
+    // Keep the walking line on the ground, behind tall structures.
     drawRoute(ctx)
+    if(!isPhoto)drawObjects(ctx)
     const target=(W<340?34:59)/S
     const unitScale=10**floor(Math.log10(target)),multiple=target/unitScale
     const metres=unitScale*(multiple>=5?5:multiple>=2?2:1)
@@ -599,7 +738,10 @@ window.makeMap = function makeMap(element, onSelect) {
     if(!frame)frame=requestAnimationFrame(render)
   }
   function repaint(){
-    if(heights){texture=paintTexture();atlas=paintCrowns();update()}
+    if(!heights)return
+    texture=isPhoto?photo:paintTexture()
+    if(!isPhoto)atlas=paintCrowns()
+    update()
   }
   function move(to) {
     cancelAnimationFrame(anim)
@@ -621,9 +763,18 @@ window.makeMap = function makeMap(element, onSelect) {
   function focus(index){
     if(!anchors[index])return
     selected=index
-    framePoint(...anchors[index],clamp(unit*.32,40,240))
+    const [x,n]=anchors[index]
+    const tower=!isPhoto&&[...landmarks.values()].find(l=>l.center&&hypot(x-l.center[0],n-l.center[1])<24)
+    if(tower){
+      const span=clamp(unit*.16,72,92),zoom=clamp(min(W,H)/(span*baseScale()),1.4,100)
+      const [cx,cn]=tower.center
+      const offset=(tower.height||33)*.72,side=min(7,span*.08)
+      move({x:cx-sin(yaw)*offset+cos(yaw)*side,n:cn+cos(yaw)*offset+sin(yaw)*side,
+        yaw,tilt:.48,zoom,overview:0})
+    }else framePoint(x,n,clamp(unit*.32,40,240))
   }
   function setRoute(route){
+    routeStops=route?.stops?new Set(route.stops.map(s=>s.point)):null
     trail=route?sampleLine(route.path.map(local)):[]
     selected=-1
     move(initial())
@@ -727,9 +878,13 @@ window.makeMap = function makeMap(element, onSelect) {
     contours.hidden=flat||lo===hi
     geometry=setupRenderer()
     repaint()
+    if(hasPhoto){
+      for(const b of layerButtons)b.disabled=false
+      if(new URLSearchParams(location.search).get('layer')==='aerial')await setLayer('aerial')
+    }
     return !failed
   })()
-  return {ready,focus,overview(){selected=-1;move(initial())},route:setRoute,setLocation,setHeading,
+  return {ready,focus,setLayer,overview(){selected=-1;move(initial())},route:setRoute,setLocation,setHeading,
     centerLocation,zoom,season,elevation(index){
       return heights&&!flat&&anchors[index]?elevation(...anchors[index]):null
     }}

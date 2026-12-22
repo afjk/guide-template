@@ -6,13 +6,14 @@ import test from 'node:test'
 import {runInNewContext} from 'node:vm'
 
 const source=readFileSync(new URL('../src/map.js',import.meta.url),'utf8')
-async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false}={}){
-  const nodes=[],frames=[],selected=[]
+async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false,aerial,search='',fail=false}={}){
+  const nodes=[],frames=[],selected=[],events=[],tiles=[]
   function node(){
     const pixels=(w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)})
     const gradient=()=>({addColorStop(){}})
     const ctx={
       createRadialGradient:gradient,createLinearGradient:gradient,
+      drawImage(image,...rect){tiles.push([image.src,...rect])},
       save(){},restore(){},translate(){},scale(){},beginPath(){},arc(){},
       moveTo(){},lineTo(){},closePath(){},fill(){},clip(){},fillRect(){},
       getImageData:(x,y,w,h)=>pixels(w,h),putImageData(){},createImageData:pixels,
@@ -20,7 +21,7 @@ async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false}
     }
     const el={
       classList:{add(){}},dataset:{},style:{setProperty(){}},firstElementChild:{style:{}},
-      clientWidth:320,clientHeight:270,append(){},setAttribute(k,v){this[k]=String(v)},
+      dispatchEvent(e){events.push(e)},clientWidth:320,clientHeight:270,append(){},setAttribute(k,v){this[k]=String(v)},
       getBoundingClientRect:()=>({top:-100,left:-100,right:-80,bottom:-80}),
       getContext:type=>type==='2d'?ctx:null
     }
@@ -28,12 +29,17 @@ async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false}
     return el
   }
   const site={
-    grid:{width:10,height:10,cols:2,rows:2},
+    aerial,grid:{width:10,height:10,cols:2,rows:2},
     terrain:{type:flat?'flat':'grid'},
-    points:[[0,0],[10,10],[7.5,5]].map((at,i)=>({at,name:'Point '+i}))
+    points:[[0,0],[10,10],[7.5,5]].map((at,i)=>({id:'p'+i,at,name:'Point '+i}))
   }
   const host={
-    SITE:site,guideLang:'en',geo:{toLocal:p=>p},document:{createElement:node},
+    CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail}},
+    Image:class{
+      set src(path){this.path=path;queueMicrotask(()=>fail?this.onerror():this.onload())}
+      get src(){return this.path}
+    },
+    location:{search},URLSearchParams,setTimeout:()=>{},SITE:site,guideLang:'en',geo:{toLocal:p=>p},document:{createElement:node},
     fetch:async()=>({ok:true,arrayBuffer:async()=>new Float32Array(values).buffer}),
     Date:class extends Date{constructor(){super(date)}},
     requestAnimationFrame:cb=>frames.push(cb),cancelAnimationFrame(){},clearTimeout(){},
@@ -47,7 +53,7 @@ async function fixture({values=[1,2,3,5],date='2024-02-29T15:00:00Z',flat=false}
   const draw=()=>frames.splice(0).forEach(frame=>frame())
   const find=cls=>nodes.find(n=>n.className==='gm-'+cls)
   const season=()=>nodes.find(n=>n.dataset.season&&n['aria-pressed']==='true').dataset.season
-  return {map,ok,draw,find,season,selected}
+  return {map,ok,draw,find,season,selected,nodes,events,tiles}
 }
 
 test('season follows calendar months in Japan, including UTC day boundaries',async()=>{
@@ -100,4 +106,79 @@ test('missing data and explicitly flat terrain are visibly distinct',async()=>{
     assert.equal(state.find('status').hidden,false)
   }
   assert.notEqual(failed.find('status').textContent,flat.find('status').textContent)
+})
+
+const aerial={type:'gsi',tiles:[
+  {src:'aerial/18-1-1.jpg',bounds:[0,5,5,10]},
+  {src:'aerial/18-1-2.jpg',bounds:[0,0,5,5]},
+  {src:'aerial/18-2-1.jpg',bounds:[5,5,10,10]},
+  {src:'aerial/18-2-2.jpg',bounds:[5,0,10,5]}
+]}
+
+test('photo switch loads local tiles once, retains GPS, walking route and point selection',async()=>{
+  const {map,draw,nodes,tiles,events,find}=await fixture({aerial})
+  const pins=nodes.filter(n=>n.className==='gm-pin')
+  const photo=nodes.find(n=>n.dataset.layer==='aerial')
+  const illustration=nodes.find(n=>n.dataset.layer==='illustration'&&n.type==='button')
+  map.route({path:[[0,0],[10,10]],stops:[{point:'p0'},{point:'p2'}]})
+  map.setLocation({x:5,north:5,accuracy:4})
+  map.setHeading(11)
+  draw()
+  assert.equal(pins[1].hidden,true)
+  const location=find('location').style.transform
+  assert.equal(tiles.length,0)
+  assert.equal(await photo.onclick(),true)
+  draw()
+  assert.equal(tiles.length,4)
+  // Rows touching the north edge occupy the largest south-first texture Y.
+  assert.deepEqual(tiles[0],['aerial/18-1-1.jpg',0,-512,256,256])
+  assert.deepEqual(tiles[3],['aerial/18-2-2.jpg',256,-256,256,256])
+  assert.ok(nodes.find(n=>n.className==='gm-control gm-seasons').hidden)
+  assert.equal(photo['aria-pressed'],'true')
+  assert.equal(find('location').style.transform,location)
+  assert.equal(find('heading').hidden,false)
+  assert.ok(find('route').getContext('2d').strokes.includes('#c34230'))
+  assert.equal(events[0].type,'guide-layer')
+  assert.equal(events[0].detail.layer,'aerial')
+  map.focus(1)
+  draw()
+  assert.equal(pins[1].hidden,false)
+  assert.equal(pins[1]['aria-pressed'],'true')
+  await illustration.onclick()
+  draw()
+  assert.equal(events[1].detail.layer,'illustration')
+  assert.equal(pins[1]['aria-pressed'],'true')
+  await photo.onclick()
+  draw()
+  assert.equal(tiles.length,4)
+  const toggle=nodes.find(n=>n.title==='Point markers')
+  toggle.onclick()
+  draw()
+  assert.ok(pins.every(n=>n.hidden))
+  toggle.onclick()
+  draw()
+  assert.ok(!pins[1].hidden)
+})
+
+test('direct aerial URLs, cancelled loads and failed tiles never expose a partial photo',async()=>{
+  const direct=await fixture({aerial,search:'?layer=aerial'})
+  assert.equal(direct.events[0].detail.layer,'aerial')
+  const broken=await fixture({aerial,fail:true})
+  assert.equal(await broken.map.setLayer('aerial'),false)
+  assert.equal(broken.events.length,0)
+  assert.equal(broken.find('photo-note').hidden,false)
+  const race=await fixture({aerial})
+  const load=race.map.setLayer('aerial')
+  await race.map.setLayer('illustration')
+  assert.equal(await load,false)
+  assert.equal(race.events.length,0)
+  const without=await fixture()
+  assert.equal(await without.map.setLayer('aerial'),false)
+})
+
+test('a local orthophoto uses the original non-square pixel dimensions',async()=>{
+  const aerial={type:'local',tiles:[{src:'aerial/ortho.jpg',width:1024,height:768,bounds:[0,0,10,7.5]}]}
+  const {map,tiles}=await fixture({aerial})
+  assert.equal(await map.setLayer('aerial'),true)
+  assert.deepEqual(tiles[0],['aerial/ortho.jpg',0,-768,1024,768])
 })

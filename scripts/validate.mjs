@@ -24,19 +24,24 @@ function aliases(obj,key){
 // All configuration fields go into a public file. Reject accidental metadata,
 // private notes and misspelled field names before preparing the output.
 const fields={
-  site:'id name kana aliases readings intro en bounds terrain sources points routes map',
-  'site.en':'name aliases intro phonemes',
+  site:'id name kana aliases readings intro en bounds terrain aerial sources points routes sections map notice noticeSource',
+  'site.en':'name aliases intro phonemes notice',
   terrain:'type file source resolution format cols rows',
-  sources:'id title titleEn url note noteEn',
-  points:'id name kana at source aliases intro en cards',
+  aerial:'type zoom reason source file period periodEn',
+  landmarks:'type building',
+  sections:'name points source en',
+  'sections.en':'name',
+  photo:'file source caption captionEn',
+  sources:'id title titleEn url note noteEn label labelEn',
+  points:'id name kana at source aliases intro en cards photo',
   'points.en':'name aliases intro',
   cards:'q a aliases en source',
   'cards.en':'q a aliases',
-  routes:'id name intro aliases source path stops en',
-  'routes.en':'name intro aliases',
+  routes:'id name intro aliases source path stops en access',
+  'routes.en':'name intro aliases access',
   stops:'point vertex radius next en',
   'stops.en':'next',
-  map:'border water buildings paths trees'
+  map:'border water buildings paths trees landmarks'
 }
 function allowed(o,kind,lang){
   if(Array.isArray(o))return o.forEach(v=>allowed(v,kind,lang))
@@ -86,6 +91,7 @@ export function validate(site){
   for(const row of site.sources){
     text(row.title,row.id+'.title');text(row.note,row.id+'.note',1600)
     if(row.titleEn!==undefined)text(row.titleEn,row.id+'.titleEn')
+    for(const key of ['label','labelEn'])if(row[key]!==undefined)text(row[key],row.id+'.'+key,80)
     if(row.noteEn!==undefined) text(row.noteEn,row.id+'.noteEn',1600)
     text(row.url,row.id+'.url',2048)
     requireValue(URL.canParse(row.url)&&/^https?:$/.test(new URL(row.url).protocol)&&!new URL(row.url).username&&!new URL(row.url).password,row.id+'.url','expected a public http(s) source')
@@ -96,10 +102,47 @@ export function validate(site){
     source(site.terrain.source,'terrain.source')
     text(site.terrain.file,'terrain.file')
   }
+  if(site.aerial!==undefined){
+    const a=site.aerial
+    record(a,'aerial')
+    requireValue(['gsi','local','none'].includes(a.type),'aerial.type','expected gsi, local or explicit none')
+    if(a.type==='local'){
+      source(a.source,'aerial.source')
+      requireValue(typeof a.file==='string'&&/^[a-z0-9_-]+\.jpe?g$/.test(a.file),'aerial.file','expected a local JPEG filename')
+      text(a.period,'aerial.period',80)
+      if(bilingual)text(a.periodEn,'aerial.periodEn',80)
+    }
+    if(a.zoom!==undefined)requireValue(Number.isInteger(a.zoom)&&a.zoom>=14&&a.zoom<=18,'aerial.zoom','expected 14 to 18')
+    if(a.type==='none')text(a.reason,'aerial.reason')
+  }
+  if(site.notice!==undefined||site.noticeSource!==undefined||site.en?.notice!==undefined){
+    local(site,'site',['notice'])
+    source(site.noticeSource,'noticeSource')
+  }
   const points=ids(site.points,'points')
+  if(site.sections!==undefined){
+    const placed=new Set()
+    for(const s of list(site.sections,'sections')){
+      local(s,'section',['name'])
+      source(s.source,'section')
+      for(const k of list(s.points,'section.points')){
+        requireValue(points.has(k)&&!placed.has(k),'section.points','unknown or repeated point '+k)
+        placed.add(k)
+      }
+    }
+    requireValue(placed.size===points.size,'sections','missing a point in the index')
+  }
   for(const p of site.points){
     local(p,p.id,['name','intro'])
     text(p.kana,p.id+'.kana',80); at(p.at,p.id+'.at'); source(p.source,p.id)
+    if(p.photo!==undefined){
+      const ph=p.photo
+      record(ph,p.id+'.photo')
+      requireValue(typeof ph.file==='string'&&/^photos\/[a-z0-9_-]+\.(webp|jpe?g|png)$/.test(ph.file),p.id+'.photo','use photos/name.webp, png or jpg')
+      text(ph.caption,p.id+'.photo.caption')
+      if(bilingual)text(ph.captionEn,p.id+'.photo.captionEn')
+      source(ph.source,p.id+'.photo.source')
+    }
     const qsets={ja:new Set(),en:new Set()}
     for(const card of list(p.cards,p.id+'.cards',2)){
       local(card,p.id+'.cards',['q','a'])
@@ -116,6 +159,7 @@ export function validate(site){
   for(const route of site.routes){
     const key=route.id
     local(route,key,['name','intro']);source(route.source,key)
+    if(route.access!==undefined||route.en?.access!==undefined)local(route,key,['access'])
     line(route.path,key+'.path',2)
     let previous=-1
     const walked=new Set()
@@ -137,6 +181,13 @@ export function validate(site){
   if(map.trees)line(map.trees,'map.trees',0)
   for(const key of ['paths','buildings','water']){
     if(map[key]!==undefined)list(map[key],'map.'+key,0).forEach((l,i)=>line(l,'map.'+key+'['+i+']',key==='paths'?2:3))
+  }
+  const special=new Set()
+  if(map.landmarks!==undefined)for(const model of list(map.landmarks,'map.landmarks',0)){
+    record(model,'map.landmarks')
+    requireValue(['matsumoto-keep','red-bridge','castle-gate','timber-gate'].includes(model.type),'landmark.type','unknown model')
+    requireValue(Number.isInteger(model.building)&&map.buildings?.[model.building]&&!special.has(model.building),'landmark.building','unknown or repeated footprint')
+    special.add(model.building)
   }
   return {width:grid.width,height:grid.height}
 }

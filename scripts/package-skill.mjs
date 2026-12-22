@@ -7,10 +7,11 @@ const target=process.argv[2]?resolve(process.argv[2]):join(root,'bundle','build-
 const base=join(root,'skills','build-3d-guide')
 const manifests={
   '':['package.json','.gitignore'],
-  examples:['garden.json','castle.json','gates.json'],
-  scripts:['assets.mjs','build.mjs','index.mjs','init.mjs','serve.mjs','terrain.mjs','validate.mjs','voice-assets.json'],
-  src:['app.js','conversation.js','field.js','field.css','geo.js','index.html','map.css','map.js','style.css','voice.css','voice.js'],
-  tests:['browser.mjs','browser-voice.mjs','config.test.mjs','conversation.test.mjs','field.mjs','map.mjs','terrain.mjs','voice.mjs']
+  examples:['garden.json','castle.json','gates.json','nagano-2024.jpg'],
+  'examples/photos':['honmaru.webp','hozon.webp','inner.webp','inui.webp','sakura.webp','taiko.webp','tenshu.webp','west.webp'],
+  scripts:['aerial.mjs','verify.mjs','assets.mjs','build.mjs','index.mjs','init.mjs','serve.mjs','terrain.mjs','validate.mjs','voice-assets.json'],
+  src:['landmark.js','app.js','conversation.js','field.js','field.css','geo.js','index.html','map.css','map.js','style.css','voice.css','voice.js'],
+  tests:['aerial.test.mjs','landmark.test.mjs','browser.mjs','browser-voice.mjs','config.test.mjs','conversation.test.mjs','field.mjs','map.mjs','terrain.mjs','voice.mjs']
 }
 async function copy(source,dest){
   if(!(await lstat(source)).isFile())throw Error('Expected a regular file: '+source)

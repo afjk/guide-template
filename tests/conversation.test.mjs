@@ -8,7 +8,7 @@ import castle from '../examples/castle.json' with {type:'json'}
 const window={}
 runInNewContext(await readFile(new URL('../src/conversation.js',import.meta.url),'utf8'),{window})
 const make=window.makeConversation
-for(const [site,en] of [[garden,false],[garden,true],[castle,false],[gates,false]]) {
+for(const [site,en] of [[garden,false],[garden,true],[castle,false],[gates,false],[gates,true]]) {
   test(site.id+' · '+(en?'EN':'JA')+' · all stops, follow-ups and sources',()=>{
     const talk=make(site,en)
     const tr=obj=>en?obj.en:obj

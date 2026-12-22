@@ -84,3 +84,42 @@
   .gm-zoom{flex-direction:row}
   .gm-zoom button:nth-child(3)::before{display:none}
 }
+.gm-layers {
+  top:12px;left:50%;transform:translateX(-50%);display:flex;padding:3px;gap:2px;white-space:nowrap;
+}
+.gm-layers button{width:auto;display:flex;padding:0 13px;gap:6px;border-radius:10px}
+.gm-layers svg{width:17px;height:17px}
+.gm-layers[aria-busy=true] [data-layer=aerial]{background:#eff4e8}
+.gm-photo-note{
+  position:absolute;top:65px;left:50%;transform:translateX(-50%);max-width:68%;
+  font-size:13px;background:#13372ee8;color:white;border-radius:12px;padding:7px 12px;
+  text-align:center;pointer-events:none;
+}
+.gm:has(.gm-layers:not([hidden])) .gm-status{top:auto;bottom:64px;background:#fffef8d9}
+@container (max-width:550px) {
+  .gm-layers{top:7px}
+  .gm-layers button{height:34px;padding:0 10px;font-size:13px}
+  .gm-layers svg{width:16px;height:16px}
+  .gm-photo-note{top:54px}
+}
+@container (max-width:350px) {
+  .gm-layers button{padding:0 8px}
+  .gm-layers svg{display:none}
+}
+@container (max-height:220px) {
+  .gm-zoom{display:grid;grid-template-columns:repeat(2,1fr)}
+  .gm-zoom button{width:31px;height:31px}
+  .gm-compass button{width:33px;height:33px}
+  .gm-compass svg{width:29px;height:29px}
+  .gm-layers{top:6px;left:calc(50% - 12px)}
+  .gm-layers button{height:29px;padding:0 8px;font-size:12px}
+  .gm-layers svg{display:none}
+}
+.gm-pin-tools{left:16px;top:68px;border-radius:50%}
+.gm-pin-tools button{border-radius:50%}
+.gm-pin-tools button[aria-pressed=true]{background:none;color:#124739}
+.gm-pin-tools button[aria-pressed=false]{background:#195b46;color:white;position:relative}
+.gm-pin-tools button[aria-pressed=false]::after{content:"";width:62%;height:2px;border:1px solid #195b46;background:white;transform:rotate(-44deg);position:absolute}
+@container(max-width:550px){.gm-pin-tools{left:11px;top:62px}}
+@container(max-height:350px){.gm-pin-tools{top:55px;left:8px}.gm-pin-tools button{width:36px;height:36px}}
+@container(max-height:220px){.gm-pin-tools{top:46px;left:7px}.gm-pin-tools button{width:33px;height:33px}}
