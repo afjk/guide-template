@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title><!--site-title--></title>
+<meta name="theme-color" content="#fffef8">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="map.css">
+<link rel="stylesheet" href="field.css">
+<link rel="stylesheet" href="voice.css">
+</head>
+<body>
+<header>
+  <div class="identity"><svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><g fill="#1b5946">
+   <path d="M16 16C2 13 2 5 3 3Q17 2 16 16M20 16Q19 2 33 3Q33 15 20 16M16 20Q1 21 3 33Q17 33 16 20M20 20Q34 20 33 33Q20 33 20 20"/></g>
+   <circle cx="18" cy="18" r="3" fill="#c5994a"/>
+  </svg><h1 id="title"></h1></div>
+  <button id="language" hidden></button>
+  <button id="voice-open"><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 6v12M21 10v4"/></svg><span data-en="Voice">声</span></button>
+  <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 8q4 4 0 8m3-11q7 7 0 14"/><path class="muted" d="M2 2l20 20"/></svg></button>
+  <button id="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2M12 7v.4"/></svg></button>
+</header>
+<main>
+  <section class="atlas">
+    <div id="map"></div>
+    <div id="attribution"></div>
+    <nav class="tools">
+      <button id="routes"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7 6h10a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9"/></svg><span data-en="Routes">散策ルート</span></button>
+      <button id="locate"><svg viewBox="0 0 24 24"><path d="M3 10 21 3 14 21 11 13Z"/></svg><span data-en="On-site guide">現地ガイド</span></button>
+      <button id="expand"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg><span data-en="Full map">全画面</span></button>
+    </nav>
+  </section>
+  <aside>
+    <div id="simulation" hidden></div>
+    <section id="gps" hidden>
+      <div class="actions"><button id="center" data-en="Locate">現在地</button><button id="heading" data-en="Compass">方位</button>
+      <button id="pause"></button><button id="end" data-en="End GPS">終了</button></div>
+      <div id="gps-status" role="status"></div><div id="nearby" class="chips"></div>
+    </section>
+    <div id="course" hidden><button id="prev"></button><button id="progress"></button><button id="next"></button></div>
+    <div id="story">
+      <section id="welcome">
+        <div class="row"><h2 data-en="Explore on foot">歩いて楽しむ</h2><small id="count"></small></div>
+        <p id="intro"></p>
+        <button class="accent" id="start"></button>
+        <div id="places"></div>
+      </section>
+      <section id="detail" hidden>
+        <div class="row"><button id="home" data-en="‹ Places">‹ 一覧</button><h2 id="place"></h2><button id="replay"></button></div>
+        <div id="question" hidden></div>
+        <div id="reply" aria-live="polite"></div>
+        <a id="reference" target="_blank" rel="noopener noreferrer" hidden></a>
+      </section>
+    </div>
+    <div id="aside-note" role="status" hidden></div>
+    <div id="suggest" class="chips"></div>
+    <div id="search-state" role="status" hidden></div>
+    <div id="voice-ui"></div>
+    <form id="composer">
+      <button type="button" id="mic"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></svg></button>
+      <input id="input" type="text" autocomplete="off" maxlength="240" enterkeyhint="send">
+      <button type="button" id="conversation"></button>
+      <button type="submit" disabled id="send"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+    </form>
+  </aside>
+</main>
+<dialog id="route-picker">
+  <form method="dialog" class="row"><h2 data-en="Walking routes">散策ルート</h2><button data-en="Close">閉じる</button></form>
+  <div id="route-list"></div>
+  <button id="clear-route" data-en="Clear route">ルートを解除</button>
+</dialog>
+<dialog id="sources">
+  <form method="dialog" class="row"><h2 data-en="About this guide">使い方と資料</h2><button data-en="Close">閉じる</button></form>
+  <p data-en="Drag the map to rotate or tilt. Pinch to zoom. Select a number and ask a question. Tap Chat to keep talking.">地図をドラッグして回転・傾斜、ピンチで拡大。番号を選んで質問できます。続けて話すときは会話モードを選びます。</p>
+  <p data-en="An independent guide. Routes and positions are approximate. Check access signs and current closures. Trees, seasons and buildings are illustrative.">非公式ガイドです。経路と見学位置は目安です。現地の案内・通行規制に従ってください。樹木、季節、建物はイメージです。</p>
+  <p data-en="Speech, questions and location stay in your browser. Model files load from this site. Only the on-site guide requests GPS.">音声・質問・現在地は端末内で処理します。モデルはこのサイトから取得します。位置情報は現地ガイド開始時にのみ使用します。</p>
+  <div id="credits"></div>
+</dialog>
+<script src="site.js"></script>
+<script src="geo.js"></script>
+<script src="map.js"></script>
+<script src="field.js"></script>
+<script src="conversation.js"></script>
+<script src="narration.js"></script>
+<script src="audio-log.js"></script>
+<script src="microphone.js"></script>
+<script src="semantic.js"></script>
+<script src="voice.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

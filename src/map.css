@@ -1,0 +1,86 @@
+/* Map-local controls, isolated from the guide's forms. */
+.gm {
+  position:relative; isolation:isolate; overflow:hidden;
+  color:#124739; container-type:size;
+  background:radial-gradient(#48645120 .75px,transparent .9px) 0 0/16px 16px,
+             radial-gradient(ellipse at 50% 45%,#fffff9 12%,#edf2e7 100%);
+}
+.gm [hidden]{display:none!important}
+.gm-stage,.gm-surface,.gm-route,.gm-pins{position:absolute;inset:0;width:100%;height:100%}
+.gm-stage{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.gm-stage:active{cursor:grabbing}
+.gm-surface,.gm-route,.gm-pins{pointer-events:none}
+.gm-surface{filter:drop-shadow(0 10px 9px #243a3330)}
+.gm button{font:inherit;min-width:0;min-height:0;color:inherit;background:none;padding:0;margin:0;border:0;display:grid;place-items:center;cursor:pointer;touch-action:manipulation}
+.gm button:focus-visible,.gm-stage:focus-visible{outline:3px solid #117ad2;outline-offset:-3px}
+.gm-control,.gm-status{
+  background:#fffef8f7;box-shadow:0 2px 5px #203f3215,0 6px 18px #213c300c;
+  border-radius:14px;border:1px solid #20383120;position:absolute;
+}
+.gm-control button{width:38px;height:38px;border-radius:12px;font-size:14px;font-weight:650;line-height:1}
+.gm-control button:hover{background:#245c4412}
+.gm-control button[aria-pressed=true]{background:#195b46;color:white}
+.gm-control svg{width:20px;height:20px;display:block;pointer-events:none}
+.gm-compass svg,.gm-seasons svg{stroke:none}
+.gm-compass{top:12px;left:12px;border-radius:50%}
+.gm-compass button{width:46px;height:46px;border-radius:50%}
+.gm-compass svg{width:40px;height:40px}
+.gm-zoom{top:12px;right:12px;display:flex;flex-direction:column;padding:2px;gap:1px}
+.gm-zoom button:nth-child(3){position:relative}
+.gm-zoom button:nth-child(3)::before{content:"";position:absolute;top:-1px;width:70%;border-top:1px solid #234c4020}
+.gm-seasons{bottom:12px;left:12px;display:flex;gap:2px;padding:3px;border-radius:24px}
+.gm-seasons button{width:auto;height:34px;display:flex;gap:6px;padding:0 13px;border-radius:20px}
+.gm-seasons svg{width:17px;height:17px}
+.gm-seasons [data-season=spring][aria-pressed=true]{color:#803e53;background:#f7dfe3}
+.gm-seasons [data-season=summer][aria-pressed=true]{color:#245e27;background:#dcecca}
+.gm-seasons [data-season=autumn][aria-pressed=true]{color:#8b4813;background:#fbe4c0}
+.gm-seasons [data-season=winter][aria-pressed=true]{color:#215370;background:#dcecf5}
+.gm-scale{position:absolute;right:14px;bottom:14px;padding:5px 9px 7px;border-radius:7px;font:600 11px system-ui;text-align:center;background:#fffef8dc;pointer-events:none}
+.gm-scale::after{box-sizing:border-box;content:"";display:block;width:var(--metres);height:5px;margin:auto;border:1.5px solid;border-top:none}
+.gm-status{top:12px;left:50%;transform:translateX(-50%);font-size:12px;padding:7px 12px;max-width:55%;text-align:center;pointer-events:none}
+.gm .gm-pin{
+  position:absolute;top:0;left:0;pointer-events:auto;touch-action:none;
+  width:31px;height:31px;border-radius:50%;box-sizing:border-box;line-height:1;
+  font:700 14px/1 system-ui;font-variant-numeric:tabular-nums;
+  background:#135540;color:#fff;border:2px solid white;
+  box-shadow:0 1px 4px #15342380,0 0 0 1px #15342316;
+}
+.gm .gm-pin[aria-pressed=true],.gm .gm-pin:hover{background:#b34432;z-index:2}
+.gm-pin span{
+  position:absolute;bottom:calc(100% + 9px);border-radius:14px;background:#a53d2b;
+  color:white;font-size:13px;font-weight:600;line-height:1.4;max-width:min(45cqw,220px);
+  box-sizing:border-box;padding:5px 10px;white-space:nowrap;box-shadow:0 1px 7px #142d2633;
+  pointer-events:none;overflow:hidden;text-overflow:ellipsis;
+}
+.gm-location,.gm-heading,.gm-location::before,.gm-location::after{pointer-events:none;position:absolute;left:0;top:0}
+.gm-location::before,.gm-location::after{content:"";border-radius:50%;box-sizing:border-box;transform:translate(-50%,-50%)}
+.gm-location::before{width:100%;height:100%;background:#1077eb1e;border:1px solid #1169d370}
+.gm-location::after{width:18px;height:18px;box-shadow:0 1px 5px #042c6070,0 0 0 4px #1077eb33;border:3px solid white;background:#1077eb}
+.gm-heading{
+  width:76px;height:63px;left:-38px;top:-63px;transform-origin:50% 100%;
+  clip-path:polygon(50% 100%,0 0,100% 0);
+  background:radial-gradient(circle at 50% 100%,#0062f5ef 0%,#007bff85 55%,#178cff00 84%);
+}
+@container (max-width:550px) {
+  .gm .gm-pin{width:27px;height:27px;font-size:12px}
+  .gm-compass{left:7px;top:7px}
+  .gm-zoom{right:7px;top:7px}
+  .gm-seasons{left:7px;bottom:8px}
+  .gm-seasons button{font-size:13px;gap:4px;padding:0 10px}
+  .gm-seasons:lang(en) button{flex-direction:column;gap:1px;font-size:11px;padding:0 6px;min-width:44px}
+  .gm-seasons svg{width:15px;height:15px}
+  .gm-scale{right:8px;bottom:9px}
+}
+@container (max-width:320px){
+  .gm-seasons button,.gm-seasons:lang(en) button{min-width:35px;padding:0 5px}
+  .gm-seasons:lang(en) button{font-size:10px}
+}
+@container (max-height:350px) {
+  .gm-zoom button{width:34px;height:34px}
+  .gm-compass button{width:38px;height:38px}
+  .gm-compass svg{width:33px;height:33px}
+}
+@container (max-height:220px){
+  .gm-zoom{flex-direction:row}
+  .gm-zoom button:nth-child(3)::before{display:none}
+}

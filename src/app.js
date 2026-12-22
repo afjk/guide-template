@@ -1,0 +1,265 @@
+'use strict'
+;(()=>{
+  const $=id=>document.getElementById(id)
+  const site=window.SITE,url=new URL(location.href),query=url.searchParams
+  const getPref=()=>{try{return localStorage.getItem(site.id+'.lang')}catch{}}
+  const lang=[query.get('lang'),getPref(),navigator.language.split('-')[0]].find(v=>v==='ja'||v==='en')
+  const en=!!site.en&&lang==='en',t=(ja,eng)=>en?eng:ja,tr=obj=>en?obj.en:obj
+  document.documentElement.lang=window.guideLang=en?'en':'ja'
+  if(en)document.querySelectorAll('[data-en]').forEach(el=>el.textContent=el.dataset.en)
+  const label=(id,title)=>{const el=$(id);el.setAttribute('aria-label',title);el.title=title}
+  const button=(title,handler)=>{
+    const b=document.createElement('button')
+    b.type='button';b.textContent=title;b.onclick=handler;return b
+  }
+  function link(parent,title,href){
+    if(!href){parent.append(document.createTextNode(title));return}
+    const a=document.createElement('a');a.textContent=title;a.href=href
+    a.target='_blank';a.rel='noopener noreferrer';parent.append(a)
+  }
+  $('title').textContent=tr(site).name
+  document.title=tr(site).name+t('｜立体ガイド',' · 3D guide')
+  $('intro').textContent=tr(site).intro
+  $('count').textContent=site.points.length+t(' 地点',' stops')
+  $('language').hidden=!site.en
+  $('language').textContent=t('English','日本語')
+  label('info',t('使い方と出典','Help and credits'))
+  label('voice-open',t('声を選ぶ','Voice settings'))
+  label('send',t('送る','Send'))
+  $('input').placeholder=t('質問してみる','Ask a question')
+  label('input',$('input').placeholder)
+  const grid=site.grid
+  const credit=t(grid.credit,grid.creditEn)
+  link($('credits'),credit,grid.url)
+  link($('attribution'),site.terrain.type==='gsi'?t('地形 © 国土地理院（加工）','Adapted from GSI Tiles'):credit,grid.url)
+  if(grid.tiles?.length){
+    const details=document.createElement('details'),summary=document.createElement('summary')
+    summary.textContent=t('使用した標高タイル','Elevation tiles')
+    details.append(summary)
+    for(const tile of grid.tiles)link(details,tile,'https://cyberjapandata.gsi.go.jp/xyz/'+tile)
+    $('credits').append(details)
+  }
+  for(const s of site.sources){
+    if(/openstreetmap\.org\/copyright/.test(s.url)){
+      $('attribution').append(' · ');link($('attribution'),'© OpenStreetMap contributors',s.url)
+    }
+    link($('credits'),en&&s.titleEn||s.title,s.url)
+    const p=document.createElement('p')
+    p.textContent=en&&s.noteEn||s.note
+    $('credits').append(p)
+  }
+  const runtime=['asr','tts','search',...(site.en?['en-asr','vincent']:[])]
+  for(const name of runtime){
+    link($('credits'),name+' · '+t('音声・検索モデルの出典','Model credits'),name+'/'+(name==='vincent'||name==='en-asr'?'NOTICE':'SOURCES')+'.txt')
+    link($('credits'),name+' · License',name+'/LICENSE.txt')
+  }
+  link($('credits'),'ONNX Runtime · License','search/ORT-LICENSE.txt')
+  $('info').onclick=()=>$('sources').showModal()
+
+  const map=window.makeMap($('map'),i=>select(i))
+  const talk=window.makeConversation(site,en)
+  const lookup=new Map(site.points.map((p,i)=>[p.id,i]))
+  let route=null,step=-1,last='',auto=true,asideTimer,voice,field
+  const search=en?{prepare(){},cancel(){}}:window.makeSearch({
+    docs:site.documents,names:site.points.map(p=>p.name),
+    waiting:msg=>{
+      $('search-state').hidden=!msg;$('search-state').textContent=msg
+    },
+    report:message=>{$('sources').dataset.search=message}
+  })
+  function updatePlayback(){
+    $('replay').textContent=voice?.playing?t('停止','Stop'):t('再生','Play')
+    $('sound').setAttribute('aria-pressed',String(auto))
+    label('sound',auto?t('自動読み上げ オン','Narration on'):t('自動読み上げ オフ','Narration off'))
+  }
+  function speak(text,allow=true){
+    last=text
+    if(allow&&auto)voice.play(text)
+    else{voice.pause();voice.resume()}
+  }
+  function interruptAside(){
+    clearTimeout(asideTimer)
+    $('aside-note').hidden=true
+  }
+  function advance(delta){
+    if(!route){
+      const n=(Math.max(0,talk.current+delta)+site.points.length)%site.points.length
+      return select(n)
+    }
+    const next=step+delta
+    if(next<0)return begin(route)
+    if(next>=route.stops.length)return finishRoute()
+    select(lookup.get(route.stops[next].point))
+  }
+  function controls(){
+    $('course').hidden=!route
+    if(!route)return
+    $('prev').disabled=step<0
+    $('prev').textContent=t('‹ 前へ','‹ Back')
+    $('next').textContent=step===route.stops.length-1?t('完了','Finish'):step<0?t('出発 ›','Start ›'):t('次へ ›','Next ›')
+    $('progress').textContent=tr(route).name+' · '+(step+1)+' / '+route.stops.length
+    $('progress').title=tr(route).name
+  }
+  function addChoices(el,idx){
+    el.replaceChildren(...idx.map(i=>button((i+1)+' '+tr(site.points[i]).name,()=>select(i))))
+  }
+  function display(result,question='',allow=true){
+    search.cancel()
+    interruptAside()
+    const i=result.index
+    if(i!=null){
+      field.mark(i)
+      if(i!==talk.current||result.card===-1)map.focus(i)
+      if(route)step=route.stops.findIndex(s=>s.point===site.points[i].id)
+      controls()
+    }
+    talk.remember(result)
+    const stop=route?.stops[step]
+    const directions=i!=null&&result.card===-1&&stop?.next?tr(stop)?.next:''
+    const text=result.text+(directions?' '+directions:'')
+    $('welcome').hidden=true;$('detail').hidden=false
+    const at=site.points[i??talk.current]
+    $('place').textContent=result.heading||(at?tr(at).name:tr(site).name)
+    $('question').textContent=question;$('question').hidden=!question
+    $('reply').textContent=text
+    const source=site.sources.find(s=>s.id===result.source)
+    $('reference').hidden=!source
+    if(source){
+      $('reference').textContent=t('資料を見る ↗','Source ↗')
+      $('reference').href=source.url
+    }
+    addChoices($('suggest'),result.choices||[])
+    for(const q of result.questions||[])$('suggest').append(button(q,()=>ask(q)))
+    $('story').scrollTop=0;$('suggest').scrollLeft=0
+    speak(text,allow)
+  }
+  function select(i,allow=true){display(talk.point(i),'',allow)}
+  function ask(text,_time,kana){
+    text=text.trim()
+    if(!text){voice.resume();return}
+    search.cancel()
+    voice.pause()
+    const answer=talk.plan(text,kana)
+    if(answer.here){
+      const local=field.here()
+      if(local?.index!=null)return display(talk.point(local.index),text)
+      if(local)return display({...local,heading:t('現在地','Your location')},text)
+      if(talk.current>=0)return display(talk.point(talk.current),text)
+      return display(talk.unknown(),text)
+    }
+    if(answer.repeat)return speak(last||tr(site).intro)
+    if(answer.route)return begin(answer.route)
+    if(answer.routes){voice.resume();return $('route-picker').showModal()}
+    if(answer.step)return advance(answer.step)
+    if(answer.query)return search.run(answer.query,answer.loc,matches=>display(talk.resolve(answer,matches),text))
+    display(answer,text)
+  }
+  voice=window.makeVoice({ask,onState:updatePlayback,prepareSearch:search.prepare,
+    began(){auto=true;updatePlayback();if(!last)voice.play(tr(site).intro);else voice.resume()}
+  })
+  updatePlayback()
+  $('sound').onclick=()=>{
+    auto=!auto
+    if(!auto)voice.stop()
+    else if(last)voice.play(last)
+    updatePlayback()
+  }
+  $('replay').onclick=()=>{if(voice.playing)voice.stop();else if(last)voice.play(last)}
+  $('composer').onsubmit=e=>{
+    e.preventDefault()
+    const q=$('input').value;$('input').value='';$('send').disabled=true;$('input').blur()
+    if(auto)voice.prime()
+    ask(q)
+  }
+  $('input').oninput=()=>{$('send').disabled=!$('input').value.trim();if(!$('send').disabled)search.prepare()}
+  $('language').onclick=()=>{
+    voice.end()
+    const to=t('en','ja')
+    try{localStorage.setItem(site.id+'.lang',to)}catch{}
+    query.set('lang',to)
+    if(route)query.set('route',route.id);else query.delete('route')
+    if(talk.current>=0)query.set('stop',site.points[talk.current].id);else query.delete('stop')
+    location.assign(url)
+  }
+  field=window.makeField({map,prime:voice.prime,
+    busy:()=>voice.busy||search.busy||document.activeElement===$('input')||!!$('input').value||!!document.querySelector('dialog[open]'),
+    arrive(i){
+      const obj=tr(site.points[i])
+      interruptAside()
+      const short=obj.name+t('の近くです。',' is nearby. ')+(obj.intro.match(/^.*?[。！？.!?](?:\s|$|(?=[^\x00-\x7f]))/u)?.[0]||obj.intro)
+      $('aside-note').hidden=false;$('aside-note').textContent=short
+      if(!voice.continuous)map.focus(i)
+      if(auto)voice.play(short,()=>{asideTimer=setTimeout(interruptAside,800)})
+      else asideTimer=setTimeout(interruptAside,6500)
+    },
+    state(snapshot){
+      const {active,paused,message,choices,heading,canCenter}=snapshot
+      $('gps').hidden=!active
+      $('gps-status').textContent=message
+      $('pause').textContent=paused?t('再開','Resume'):t('一時停止','Pause')
+      $('center').disabled=!canCenter
+      $('heading').disabled=paused
+      $('heading').setAttribute('aria-pressed',String(heading))
+      $('locate').setAttribute('aria-pressed',String(active))
+      addChoices($('nearby'),choices)
+      if(!active||paused){
+        if(!$('aside-note').hidden)voice.stop()
+        interruptAside()
+      }
+    }
+  })
+  $('locate').onclick=()=>{if(field.active)field.center();else field.start(false)}
+  $('pause').onclick=()=>field.paused?field.resume():field.pause()
+  $('end').onclick=field.stop
+  $('heading').onclick=field.heading
+  $('center').onclick=field.center
+  function expand(yes){
+    document.body.classList.toggle('expanded',yes)
+    label('expand',yes?t('戻る','Back'):t('全画面','Full map'))
+    $('expand').lastElementChild.textContent=yes?t('戻る','Back'):t('全画面','Full map')
+    $('expand').setAttribute('aria-pressed',String(yes))
+  }
+  expand(false)
+  $('expand').onclick=()=>expand(!document.body.classList.contains('expanded'))
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))expand(false)})
+  function begin(r,allow=true){
+    route=r;step=-1
+    field.setRoute(r);map.route(r);talk.reset();controls()
+    display({text:tr(r).intro,heading:tr(r).name,source:r.source},'',allow)
+  }
+  function home(){
+    interruptAside()
+    last='';talk.reset();search.cancel();voice.stop()
+    $('detail').hidden=true;$('welcome').hidden=false;$('suggest').replaceChildren()
+    $('story').scrollTop=0
+    if(route)map.route(route);else map.overview()
+  }
+  function finishRoute(){
+    route=null;step=-1;map.route(null);field.setRoute(null);controls();home()
+  }
+  $('home').onclick=home
+  $('prev').onclick=()=>advance(-1)
+  $('next').onclick=()=>advance(1)
+  $('progress').onclick=$('routes').onclick=()=>$('route-picker').showModal()
+  $('clear-route').onclick=()=>{$('route-picker').close();finishRoute()}
+  for(const r of site.routes){
+    const row=button(tr(r).name,()=>{$('route-picker').close();begin(r)})
+    const path=r.path.map(geo.toLocal)
+    const distance=path.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-path[i][0],y-path[i][1]),0)
+    const notes=document.createElement('small')
+    notes.textContent=r.stops.length+t(' 地点・約 ',' stops · ≈ ')+Math.round(distance)+' m'
+    row.append(notes);$('route-list').append(row)
+  }
+  $('start').textContent='▶  '+t('散策を始める','Start walk')+' · '+tr(site.routes[0]).name
+  $('start').onclick=()=>begin(site.routes[0])
+  site.points.forEach((p,i)=>{
+    const b=button(tr(p).name,()=>select(i))
+    const n=document.createElement('b');n.textContent=i+1;b.prepend(n);$('places').append(b)
+  })
+  // Shared links must never start location tracking, recording or audio.
+  const r=site.routes.find(r=>r.id===query.get('route'))
+  if(r)begin(r,false)
+  const stop=query.get('stop')
+  const i=lookup.get(stop)??(Number(stop)-1)
+  if(Number.isInteger(i)&&site.points[i])select(i,false)
+})()

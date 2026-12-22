@@ -1,0 +1,13 @@
+interface:
+  display_name: 3D観光ガイド制作
+  short_description: 地名から資料を探し、土地の魅力を伝える立体地図と音声ガイドを作る
+  default_prompt: $build-3d-guide を使って、松本城の3D観光ガイドを資料探しから始め、現地で試せる試作を作ってください。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

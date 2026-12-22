@@ -1,0 +1,9 @@
+dist/
+.cache/
+.work-*/
+node_modules/
+site.json
+*.log
+*.zip
+.DS_Store
+bundle/

@@ -1,0 +1,14 @@
+{
+  "name": "guide-template",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/validate.mjs",
+    "test": "node --test tests/field.mjs tests/terrain.mjs tests/map.mjs tests/*.test.mjs",
+    "serve": "node scripts/serve.mjs",
+    "skill": "node scripts/package-skill.mjs"
+  }
+}

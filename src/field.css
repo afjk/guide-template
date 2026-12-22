@@ -1,0 +1,25 @@
+#simulation:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: #f8f3e6;
+  border-block: 1px solid #e6dbc2;
+  color: #62492b;
+  padding: 6px 10px;
+  font-size: .82rem;
+}
+#simulation :is(button,select,label) {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 9px;
+}
+#simulation :is(button,select) { background: #fffdf9; border: 1px solid #d8cbb3; color: inherit; }
+#simulation #sim-start { color:#fff; background:#805224; border-color:#805224; }
+#simulation #sim-stop { flex: 1 1 9em; min-width: 0; width: 9em; }
+#simulation label { cursor: pointer; gap: 4px; }
+#simulation input { width: 17px; height: 17px; margin: 0; accent-color: #805224; }
