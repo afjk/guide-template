@@ -43,7 +43,7 @@ export async function verify(file,out=resolve(import.meta.dirname,'../dist')){
   if(!built.aerial?.tiles?.length||built.aerial.type!==(config.aerial?.type||'gsi')||
       config.terrain.type!==built.terrain.type||built.documents.length!==result.points+result.questions)
     throw Error('Incomplete or stale guide output. Rebuild first.')
-  const assets=['index.html','app.js','map.js','landmark.js','field.js','voice.js','microphone.js','audio-log.js','conversation.js',
+  const assets=['index.html','app.js','map.js','landmark.js','field.js','voice.js','microphone.js','narration.js','audio-log.js','conversation.js',
     'search/vectors.bin','search/worker.js','asr/worker.js','tts/worker.js','en-asr/worker.mjs','vincent/worker.mjs',
     ...built.aerial.tiles.map(t=>t.src),...config.points.flatMap(p=>p.photo?[p.photo.file]:[])]
   for(const path of assets){

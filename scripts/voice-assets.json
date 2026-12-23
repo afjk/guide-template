@@ -1,7 +1,7 @@
 {
-  "narration.js": "e22a52434fc96a03a866b7abddc8a334a1c590eefbaf87a7cb8a954e99893a71",
-  "microphone.js": "b44e57b765139e1442cc37a70ba2d9d468724b8df7f0e8ff36989c42aaebeb0f",
-  "audio-log.js": "a58a5a431bdece0140a70da24ce045a4f6090ac508d35ec334a52ee10cc39f14",
+  "narration.js": "8a2c345343403c0188d50292dc0440af9c1c1119eb63380b436f61f480ae5d46",
+  "microphone.js": "ce46b47383c045c299a2e6e6092ac71afea1e7268b9e5af8c5cd82cbaeb15531",
+  "audio-log.js": "11d2453842a1d957370a40b650543132ebd648eb0800a64c8a5a8b9339900ddc",
   "semantic.js": "df98ecb7a58bda073f4296c2bfca292b3a5771e8f07160f0528f5691bc4fa284",
   "asr/LICENSE.txt": "36dbd4235ba07efde1f88e70f553403b04a0d964892d21afbcdb28f41bcd3bd8",
   "asr/SOURCES.txt": "f24e6e0b9a5fed800917b1cf4638f218b6871e31ff681cc608e6effc475cf39c",

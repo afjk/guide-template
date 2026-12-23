@@ -86,6 +86,7 @@ window.makeVoice=function({ask,began,onState=()=>{},prepareSearch}){
   output=window.makeNarration({
     english:en,player:el('player'),status:el('engine-status'),trace,
     continuous:()=>!!input?.continuous,
+    mediaPlayback:()=>!!input?.mediaPlayback,
     timing(ms,total){
       el('tts-delay').textContent=ui('再生まで ','First audio in ')+ms+' ms'+
         (total==null?'':ui(' · 発話終了から ',' · Since speech ended ')+total+' ms')

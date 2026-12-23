@@ -59,7 +59,7 @@ npm run serve
 
 日本語は chibi-asr → 地点・別名・文脈に沿う案内カードの選択と Ruri v3 30M による意味検索 → chibi-yomi と chibi-tts で音声を都度生成します。日英版の英語は Moonshine Tiny、名前・別名と質問の照合、Kitten TTS 2 Nano を使います。資料で答えられない質問は聞き返すか不明と伝えます。
 
-モデル・辞書・実行環境は [音声資産一覧](scripts/voice-assets.json) に記録したハッシュで検証します。[新宿御苑版の配信資産](https://github.com/afjk/gyoen-guide/tree/4298f4372dcffa1175dfd7a8d474d65472786d53/dist) を基に施設依存の語彙や保存キーを差し替えます。英語は Kitten の CMU 辞書も参照します。取得できなければビルドを止めます。取得済み資産の格納先は `GUIDE_CACHE`、検証済み配信物を直接使う場合は `GUIDE_ASSETS`、英語辞書は `GUIDE_CMU` で指定できます。
+モデル・辞書・実行環境は [音声資産一覧](scripts/voice-assets.json) に記録したハッシュで検証します。[新宿御苑版の配信資産](https://github.com/afjk/gyoen-guide/tree/4298f4372dcffa1175dfd7a8d474d65472786d53/dist) を基に施設依存の語彙や保存キーを差し替えます。マイク・読み上げ・音声診断の3ファイルはテンプレート内の `scripts/voice-overrides/` を優先し、[新府城のiOS対策](https://github.com/afjk/shinpu-guide/commit/690108b088b014374ca050030c74482972f6892e) を既存の御苑版の処理に移植しています。iOSでAudio Session APIが利用可能な場合、案内前にマイクを解放してメディア再生へ切替え、終了後に自動再取得します（`?audio=legacy` で従来経路を比較可能）。iPhoneでの物理的な音量・出力先は新規ガイドごとに確認してください。英語は Kitten の CMU 辞書も参照します。取得できなければビルドを止めます。取得済み資産の格納先は `GUIDE_CACHE`、検証済み配信物を直接使う場合は `GUIDE_ASSETS`、英語辞書は `GUIDE_CMU` で指定できます。
 
 配信物の目安は日本語版約80 MiB、日英版約126 MiBです。全ファイルの合計で、初期画面の通信量とは異なります。訪問者は同一サイトから必要なファイルを取得し、音声認識・回答選択・音声合成・測位判定は端末上で実行します。完全なオフライン起動は保証しません。各モデルの出典・ライセンス、地図データの提供者、個別資料は画面の情報ボタンから確認できます。再配布時は元の表示とライセンスファイルを保持してください。
 
@@ -85,6 +85,7 @@ npm test
 GUIDE_TEST_GSI=1 npm test
 # 以降はビルド済みの dist/ が必要
 node tests/voice.mjs
+GUIDE_TEST_DIST=dist node --test tests/audio-routing.test.mjs
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/browser.mjs

@@ -9,6 +9,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import manifest from './voice-assets.json' with { type: 'json' }
 
+// The three small browser controllers are maintained here, not fetched from
+// an older published guide. Their bytes are checked by the same manifest.
+const overrides=new Set(['microphone.js','narration.js','audio-log.js'])
 const revision='4298f4372dcffa1175dfd7a8d474d65472786d53'
 const origin='https://afjk.github.io/gyoen-guide/'
 const pinned='https://raw.githubusercontent.com/afjk/gyoen-guide/'+revision+'/dist/'
@@ -41,6 +44,7 @@ async function download(urls,expected){
 }
 async function acquire(file){
   const expected=manifest[file]
+  if(overrides.has(file))return checked(join(import.meta.dirname,'voice-overrides',file),expected)
   if(process.env.GUIDE_ASSETS)return checked(join(process.env.GUIDE_ASSETS,file),expected)
   return download([origin+file,pinned+file],expected)
 }
