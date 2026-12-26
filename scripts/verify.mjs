@@ -3,6 +3,9 @@
 import {readFile,stat} from 'node:fs/promises'
 import {join,resolve,dirname} from 'node:path'
 import {isDeepStrictEqual as same} from 'node:util'
+import {readAsset} from './assets.mjs'
+import {createHash} from 'node:crypto'
+import manifest from './voice-assets.json' with {type:'json'}
 import {readSite} from './validate.mjs'
 
 export function review(site){
@@ -43,12 +46,15 @@ export async function verify(file,out=resolve(import.meta.dirname,'../dist')){
   if(!built.aerial?.tiles?.length||built.aerial.type!==(config.aerial?.type||'gsi')||
       config.terrain.type!==built.terrain.type||built.documents.length!==result.points+result.questions)
     throw Error('Incomplete or stale guide output. Rebuild first.')
-  const assets=['index.html','app.js','map.js','landmark.js','field.js','voice.js','microphone.js','narration.js','audio-log.js','conversation.js',
+  const assets=['index.html','app.js','map.js','landmark.js','field.js','voice.js','microphone.js','narration.js','audio-log.js','conversation.js','social.js','tiny/worker.js','tiny/social-route.js','tiny/tokenizer.js',
     'search/vectors.bin','search/worker.js','asr/worker.js','tts/worker.js','en-asr/worker.mjs','vincent/worker.mjs',
     ...built.aerial.tiles.map(t=>t.src),...config.points.flatMap(p=>p.photo?[p.photo.file]:[])]
   for(const path of assets){
     const info=await stat(join(out,path))
     if(!info.isFile()||!info.size)throw Error('Missing runtime: '+path)
+  }
+  for(const [file,expected] of Object.entries(manifest).filter(([file])=>file.startsWith('social-model/'))){
+    if(createHash('sha256').update(await readAsset(out,file)).digest('hex')!==expected)throw Error('Invalid social model asset: '+file)
   }
   const bytes=async path=>readFile(join(dirname(resolve(file)),path))
   if(config.aerial?.type==='local'&&!(await bytes(config.aerial.file)).equals(await readFile(join(out,built.aerial.tiles[0].src))))

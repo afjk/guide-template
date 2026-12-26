@@ -15,6 +15,8 @@ const overrides=new Set(['microphone.js','narration.js','audio-log.js'])
 const revision='4298f4372dcffa1175dfd7a8d474d65472786d53'
 const origin='https://afjk.github.io/gyoen-guide/'
 const pinned='https://raw.githubusercontent.com/afjk/gyoen-guide/'+revision+'/dist/'
+const socialPinned='https://raw.githubusercontent.com/afjk/shinpu-guide/b5be2105e9879adb05c15e31e3ebde3c5d50d841/dist/'
+const socialOrigin='https://afjk.github.io/shinpu-guide/'
 const cmu='https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/0843ae614780b04e4260c91b601e374c4b81250d/g2p/cmu_misaki_us.json'
 const cmuHash='ae564e1a76df3501058a5ec99d135d016759c9475042fb6c3811374daee1ef04'
 const run=promisify(execFile)
@@ -46,6 +48,7 @@ async function acquire(file){
   const expected=manifest[file]
   if(overrides.has(file))return checked(join(import.meta.dirname,'voice-overrides',file),expected)
   if(process.env.GUIDE_ASSETS)return checked(join(process.env.GUIDE_ASSETS,file),expected)
+  if(file.startsWith('social-model/'))return download([socialPinned+file,socialOrigin+file],expected)
   return download([origin+file,pinned+file],expected)
 }
 
@@ -53,6 +56,7 @@ async function acquire(file){
 // too, so it sees exactly the same, unmodified ORT bytes as visitors do.
 const parts={
   'search/ort.wasm':2,
+  'social-model/v1/packed.bin':3,
   'asr/chibi-asr-int4.bin':2,
   'vincent/model.onnx':2,
   'en-asr/decoder_model_merged_quantized.onnx':3
@@ -129,6 +133,7 @@ function romanised(word){
   return word.replaceAll("'","").replace(/shi|chi|tsu|fu|sh|ch|th|ph|ng|ck|ou|oo|ee|ai|ei|[a-z]/g,s=>phones[s]||s)
 }
 function customise(file,bytes,site,extras){
+  if(file.startsWith('social-model/'))return bytes
   if(!/\.(?:m?js|txt)$/.test(file)||file==='tts/words.txt')return bytes
   let src=bytes.toString('utf8')
   function change(needle,replacement){

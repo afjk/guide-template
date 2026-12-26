@@ -1,6 +1,6 @@
 // Connect the shared streaming narration and one-shot / continuous microphone
 // controllers. Never persist conversation content, sound samples or positions.
-window.makeVoice=function({ask,began,onState=()=>{},prepareSearch}){
+window.makeVoice=function({ask,began,onState=()=>{},prepareSearch,cancelPending=()=>{}}){
   const en=window.guideLang==='en'
   const ui=(ja,english)=>en?english:ja
   const el=id=>document.getElementById(id)
@@ -93,6 +93,7 @@ window.makeVoice=function({ask,began,onState=()=>{},prepareSearch}){
     }
   })
   function silence(){
+    cancelPending()
     job=null
     output.stop()
     media.hidden=true

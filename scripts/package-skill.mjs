@@ -11,8 +11,9 @@ const manifests={
   'examples/photos':['honmaru.webp','hozon.webp','inner.webp','inui.webp','sakura.webp','taiko.webp','tenshu.webp','west.webp'],
   scripts:['aerial.mjs','verify.mjs','assets.mjs','build.mjs','index.mjs','init.mjs','serve.mjs','terrain.mjs','validate.mjs','voice-assets.json'],
   'scripts/voice-overrides':['microphone.js','narration.js','audio-log.js'],
-  src:['landmark.js','app.js','conversation.js','field.js','field.css','geo.js','index.html','map.css','map.js','style.css','voice.css','voice.js'],
-  tests:['audio-routing.test.mjs','aerial.test.mjs','landmark.test.mjs','browser.mjs','browser-voice.mjs','config.test.mjs','conversation.test.mjs','field.mjs','map.mjs','terrain.mjs','voice.mjs']
+  src:['landmark.js','app.js','conversation.js','field.js','field.css','geo.js','index.html','map.css','map.js','style.css','voice.css','voice.js','social.js'],
+  'src/tiny':['worker.js','tokenizer.js','social-route.js'],
+  tests:['audio-routing.test.mjs','aerial.test.mjs','landmark.test.mjs','browser.mjs','browser-voice.mjs','config.test.mjs','conversation.test.mjs','field.mjs','map.mjs','terrain.mjs','voice.mjs','social.test.mjs','browser-social.mjs']
 }
 async function copy(source,dest){
   if(!(await lstat(source)).isFile())throw Error('Expected a regular file: '+source)

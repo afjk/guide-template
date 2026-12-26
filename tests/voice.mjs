@@ -25,6 +25,7 @@ if(!isMainThread){
   const script=await readFile(join(root,'site.js'),'utf8')
   const site=JSON.parse(JSON.parse(script.trim().slice('window.SITE=JSON.parse('.length,-1)))
   await search(site)
+  await socialTalk()
   await roundTrip(site,false)
   if(site.en){
     const {tokenize}=await import(local('vincent/phonemes.mjs'))
@@ -111,5 +112,23 @@ async function roundTrip(site,english){
     const result=await read('result')
     assert.match(result.text,english?/where/i:/ここ|ココ|どこ|ドコ/)
     console.log(voices.join(' / ')+' · '+text+' → '+result.text)
+  })
+}
+
+async function socialTalk(){
+  await run('tiny/worker.js',async(send,read)=>{
+    send({type:'load'})
+    const ready=await read('ready')
+    assert.ok(ready.bytes>29000000)
+    for(const [i,[question,expected]] of [
+      ['いい天気ですね。','散策するには気持ちのいい日ですね。'],
+      ['景色がきれいですね。','思わず見とれてしまうような景色ですね。']
+    ].entries()){
+      send({type:'ask',id:i+1,question})
+      const answer=await read('answer')
+      assert.equal(answer.id,i+1)
+      assert.equal(answer.text,expected)
+      console.log('Meguru · '+answer.text+' · '+answer.ms+' ms')
+    }
   })
 }

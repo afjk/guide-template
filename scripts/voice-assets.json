@@ -61,5 +61,11 @@
   "vincent/model.onnx": "3a63a18b3f5cb1dbd99d7f53cb60fdb995e23a21e98d21f9f32d378668dab98e",
   "vincent/phonemes.mjs": "a97d4fc07832d8359c9121d300cf27fc5bcce14c994ec9aef9d24fe430e63d02",
   "vincent/voice.bin": "888b7de4d8a3dae9e18769e07e7ef6538744d15357b8354d93c75ec9e5c3deb0",
-  "vincent/worker.mjs": "6e7a34b5f1ab5f699b24010a2741316bb4b9bf9a8a9f185e541a32effd9be6f2"
+  "vincent/worker.mjs": "6e7a34b5f1ab5f699b24010a2741316bb4b9bf9a8a9f185e541a32effd9be6f2",
+  "social-model/LICENSE.txt": "7a3e5b5ac7a0cac63cf0bf16c49a506c2569a3df4c16c6dc36aeadc4df8cf4b7",
+  "social-model/SOURCES.txt": "50a33363e0be625474063982fff269f5f95ebe03834f76c0a69209f87cb88769",
+  "social-model/v1/graph.onnx": "4c8bd3aa50318b8b4ff62cc7a13234970656970563dbb1cbeeacf84f6854c294",
+  "social-model/v1/packed.bin": "c062a542d50e594d3ac5c13de521a740214a9271a878117514a7314e26446e74",
+  "social-model/v1/pack.json": "045e98326314cc2a1aef695921c45a2aa63ecf898af54e570903ba66be78f6c9",
+  "social-model/v1/tokenizer.json": "df690edf37fdf0e26e161b2c745e3e13f7caec33796a10436b162b3a7f56152a"
 }

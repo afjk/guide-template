@@ -93,7 +93,7 @@
     p.textContent=en&&s.noteEn||s.note
     $('credits').append(p)
   }
-  const runtime=['asr','tts','search',...(site.en?['en-asr','vincent']:[])]
+  const runtime=['asr','tts','search','social-model',...(site.en?['en-asr','vincent']:[])]
   for(const name of runtime){
     link($('credits'),name+' · '+t('音声・検索モデルの出典','Model credits'),name+'/'+(name==='vincent'||name==='en-asr'?'NOTICE':'SOURCES')+'.txt')
     link($('credits'),name+' · License',name+'/LICENSE.txt')
@@ -103,6 +103,7 @@
 
   const map=window.makeMap($('map'),i=>select(i))
   const talk=window.makeConversation(site,en)
+  const social=window.makeSocialConversation({enabled:!en&&query.get('social')!=='0',status:text=>{$('note').textContent=text}})
   const lookup=new Map(site.points.map((p,i)=>[p.id,i]))
   let route=null,step=-1,last='',auto=true,asideTimer,voice,field
   const search=en?{prepare(){},cancel(){}}:window.makeSearch({
@@ -148,7 +149,8 @@
   function addChoices(el,idx){
     el.replaceChildren(...idx.map(i=>button((i+1)+' '+tr(site.points[i]).name,()=>select(i))))
   }
-  function display(result,question='',allow=true){
+  function display(result,question='',allow=true,socialAside=false){
+    social.cancel()
     search.cancel()
     interruptAside()
     const i=result.index
@@ -161,7 +163,7 @@
       }
       controls()
     }
-    talk.remember(result)
+    if(!socialAside)talk.remember(result)
     const stop=route?.stops[step]
     const directions=i!=null&&result.card===-1&&stop?.next&&stop.point===site.points[i].id?tr(stop)?.next:''
     const text=result.text+(directions?' '+directions:'')
@@ -200,18 +202,30 @@
       $('reference').textContent=t('資料を見る ↗','Source ↗')
       $('reference').href=source.url
     }
-    addChoices($('suggest'),result.choices||[])
-    for(const q of result.questions||[])$('suggest').append(button(q,()=>ask(q)))
+    if(!socialAside){
+      addChoices($('suggest'),result.choices||[])
+      for(const q of result.questions||[])$('suggest').append(button(q,()=>ask(q)))
+    }
     $('story').scrollTop=0;$('suggest').scrollLeft=0
     speak(text,allow)
   }
   function select(i,allow=true){display(talk.point(i),'',allow)}
-  function ask(text,_time,kana){
+  function ask(text,_time,kana,skipSocial=false){
     text=text.trim()
     if(!text){voice.resume();return}
     search.cancel()
     voice.pause()
     const answer=talk.plan(text,kana)
+    // Exact curated cards and all explicit controls retain priority.
+    if(!skipSocial&&(answer.query||answer.unknown)&&social.canHandle(text)){
+      if(auto)voice.prime()
+      social.ask(text).then(result=>{
+        if(result.cancelled)return
+        if(!result.text)return ask(text,_time,kana,true)
+        display({text:result.text,heading:'会話'},text,true,true)
+      })
+      return
+    }
     if(answer.here){
       const local=field.here()
       if(local?.index!=null)return display(talk.point(local.index),text)
@@ -226,7 +240,7 @@
     if(answer.query)return search.run(answer.query,answer.loc,matches=>display(talk.resolve(answer,matches),text))
     display(answer,text)
   }
-  voice=window.makeVoice({ask,onState:updatePlayback,prepareSearch:search.prepare,
+  voice=window.makeVoice({ask,onState:updatePlayback,prepareSearch:search.prepare,cancelPending:social.cancel,
     began(){auto=true;updatePlayback();if(!last)voice.play(tr(site).intro);else voice.resume()}
   })
   updatePlayback()
@@ -292,7 +306,7 @@
   })
   field=window.makeField({map,prime:voice.prime,
     away(){away.showModal();accessMap()},
-    busy:()=>voice.busy||search.busy||document.activeElement===$('input')||!!$('input').value||!!document.querySelector('dialog[open]'),
+    busy:()=>voice.busy||search.busy||social.busy||document.activeElement===$('input')||!!$('input').value||!!document.querySelector('dialog[open]'),
     arrive(i){
       const obj=tr(site.points[i])
       interruptAside()
@@ -431,4 +445,8 @@
   const stop=query.get('stop')
   const i=lookup.get(stop)??(Number(stop)-1)
   if(Number.isInteger(i)&&site.points[i])select(i,false)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)social.close();else social.prepare()})
+  window.addEventListener('pagehide',social.close)
+  window.addEventListener('pageshow',social.prepare)
+  social.prepare()
 })()
